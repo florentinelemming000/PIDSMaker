@@ -1,0 +1,219 @@
+{
+  "drive_folder_name": "PIDS-papers",
+  "drive_folder_id": "1guOFAIV1XKoc6nmoLImiHTRF1oC0vGgs",
+  "drive_folder_url": "https://drive.google.com/drive/folders/1guOFAIV1XKoc6nmoLImiHTRF1oC0vGgs",
+  "local_dir": "/home/antigravity/PIDS-papers",
+  "file_count": 21,
+  "files": [
+    {
+      "id": "1ZaIWIvAPytPj6z0sGt_I22FNrG5MVJaO",
+      "name": "A_Context_Is_Worth_a_Thousand_Lies_Evading_Intrusion_Detectors_via_Intelligent_Context_Distortion.pdf",
+      "relpath": "A_Context_Is_Worth_a_Thousand_Lies_Evading_Intrusion_Detectors_via_Intelligent_Context_Distortion.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/A_Context_Is_Worth_a_Thousand_Lies_Evading_Intrusion_Detectors_via_Intelligent_Context_Distortion.pdf",
+      "mimeType": "application/pdf",
+      "size": 1238799,
+      "modifiedTime": "2026-12-08T13:07:01.473Z",
+      "webViewLink": "https://drive.google.com/file/d/1ZaIWIvAPytPj6z0sGt_I22FNrG5MVJaO/view"
+    },
+    {
+      "id": "1o55dLAYluC_8GVQ3QZu7QC7aJeZy13U_",
+      "name": "Accurate_and_Scalable_Detection_and_Investigation_of_Cyber_Persistence_Threats.pdf",
+      "relpath": "Accurate_and_Scalable_Detection_and_Investigation_of_Cyber_Persistence_Threats.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Accurate_and_Scalable_Detection_and_Investigation_of_Cyber_Persistence_Threats.pdf",
+      "mimeType": "application/pdf",
+      "size": 3388915,
+      "modifiedTime": "2026-12-08T13:07:05.922Z",
+      "webViewLink": "https://drive.google.com/file/d/1o55dLAYluC_8GVQ3QZu7QC7aJeZy13U_/view"
+    },
+    {
+      "id": "1T-4pjV6_gbfDoBM-XcSGzxwlFI3bEVx6",
+      "name": "Aly 等 - 2025 - OCR-APT Reconstructing APT Stories from Audit Logs using Subgraph Anomaly Detection and LLMs.pdf",
+      "relpath": "Aly 等 - 2025 - OCR-APT Reconstructing APT Stories from Audit Logs using Subgraph Anomaly Detection and LLMs.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Aly 等 - 2025 - OCR-APT Reconstructing APT Stories from Audit Logs using Subgraph Anomaly Detection and LLMs.pdf",
+      "mimeType": "application/pdf",
+      "size": 1260314,
+      "modifiedTime": "2026-12-09T13:37:53.603Z",
+      "webViewLink": "https://drive.google.com/file/d/1T-4pjV6_gbfDoBM-XcSGzxwlFI3bEVx6/view"
+    },
+    {
+      "id": "1uHReu1WTiw9Lac8LtSLgUJdaL_YuNkQE",
+      "name": "Bilot 等 - 2026 - PIDSMaker Building and Evaluating Provenance-based In.pdf",
+      "relpath": "Bilot 等 - 2026 - PIDSMaker Building and Evaluating Provenance-based In.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Bilot 等 - 2026 - PIDSMaker Building and Evaluating Provenance-based In.pdf",
+      "mimeType": "application/pdf",
+      "size": 1380172,
+      "modifiedTime": "2026-11-27T07:26:08.847Z",
+      "webViewLink": "https://drive.google.com/file/d/1uHReu1WTiw9Lac8LtSLgUJdaL_YuNkQE/view"
+    },
+    {
+      "id": "1YR6oprw3nipM94yk6_zKsom7bj3MT9t2",
+      "name": "Bilot 等 - 2026 - SPIDER Learning Transferable Representations from Operating System Entities via Provenance Graph Distillation.pdf",
+      "relpath": "Bilot 等 - 2026 - SPIDER Learning Transferable Representations from Operating System Entities via Provenance Graph Distillation.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Bilot 等 - 2026 - SPIDER Learning Transferable Representations from Operating System Entities via Provenance Graph Distillation.pdf",
+      "mimeType": "application/pdf",
+      "size": 1038305,
+      "modifiedTime": "2026-12-09T13:37:54.721Z",
+      "webViewLink": "https://drive.google.com/file/d/1YR6oprw3nipM94yk6_zKsom7bj3MT9t2/view"
+    },
+    {
+      "id": "11Y5spnx0tomaYwVtgsAda9TaOsgHLAzX",
+      "name": "Bilot 等 - Sometimes Simpler is Better A Comprehensive Analysis of State-of-the-Art Provenance-Based Intrusion.pdf",
+      "relpath": "Bilot 等 - Sometimes Simpler is Better A Comprehensive Analysis of State-of-the-Art Provenance-Based Intrusion.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Bilot 等 - Sometimes Simpler is Better A Comprehensive Analysis of State-of-the-Art Provenance-Based Intrusion.pdf",
+      "mimeType": "application/pdf",
+      "size": 3615756,
+      "modifiedTime": "2026-10-31T06:47:49.150Z",
+      "webViewLink": "https://drive.google.com/file/d/11Y5spnx0tomaYwVtgsAda9TaOsgHLAzX/view"
+    },
+    {
+      "id": "1Glb-dlP0WUPFxSEB9JCrSV61TwoSKUFk",
+      "name": "Cheng 等 - 2023 - Kairos Practical Intrusion Detection and Investigation using Whole-system Provenance.pdf",
+      "relpath": "Cheng 等 - 2023 - Kairos Practical Intrusion Detection and Investigation using Whole-system Provenance.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Cheng 等 - 2023 - Kairos Practical Intrusion Detection and Investigation using Whole-system Provenance.pdf",
+      "mimeType": "application/pdf",
+      "size": 3183604,
+      "modifiedTime": "2026-12-09T06:44:15.145Z",
+      "webViewLink": "https://drive.google.com/file/d/1Glb-dlP0WUPFxSEB9JCrSV61TwoSKUFk/view"
+    },
+    {
+      "id": "16jd_vqw1IXhAXjct1OfF3p24nXcDa1BR",
+      "name": "Goyal 等 - 2024 - R-CAID Embedding Root Cause Analysis within Provenance-based Intrusion Detection.pdf",
+      "relpath": "Goyal 等 - 2024 - R-CAID Embedding Root Cause Analysis within Provenance-based Intrusion Detection.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Goyal 等 - 2024 - R-CAID Embedding Root Cause Analysis within Provenance-based Intrusion Detection.pdf",
+      "mimeType": "application/pdf",
+      "size": 624007,
+      "modifiedTime": "2026-12-09T06:38:05.456Z",
+      "webViewLink": "https://drive.google.com/file/d/16jd_vqw1IXhAXjct1OfF3p24nXcDa1BR/view"
+    },
+    {
+      "id": "1FVLHY9qTgllGZqJugWDE25ly9xdc4MPP",
+      "name": "Jiang 等 - Orthrus Achieving High Quality of Attribution in Provenance-based Intrusion Detection Systems.pdf",
+      "relpath": "Jiang 等 - Orthrus Achieving High Quality of Attribution in Provenance-based Intrusion Detection Systems.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Jiang 等 - Orthrus Achieving High Quality of Attribution in Provenance-based Intrusion Detection Systems.pdf",
+      "mimeType": "application/pdf",
+      "size": 2407611,
+      "modifiedTime": "2026-12-06T08:16:18.190Z",
+      "webViewLink": "https://drive.google.com/file/d/1FVLHY9qTgllGZqJugWDE25ly9xdc4MPP/view"
+    },
+    {
+      "id": "1E0uN_u8ttl4_j-G3V2Goouvtbdmfo0OR",
+      "name": "Jia和Xiong - MAGIC Detecting Advanced Persistent Threats via Masked Graph Representation Learning.pdf",
+      "relpath": "Jia和Xiong - MAGIC Detecting Advanced Persistent Threats via Masked Graph Representation Learning.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Jia和Xiong - MAGIC Detecting Advanced Persistent Threats via Masked Graph Representation Learning.pdf",
+      "mimeType": "application/pdf",
+      "size": 2544791,
+      "modifiedTime": "2026-05-02T08:32:46.503Z",
+      "webViewLink": "https://drive.google.com/file/d/1E0uN_u8ttl4_j-G3V2Goouvtbdmfo0OR/view"
+    },
+    {
+      "id": "1azPnkWxrqM6px80P6sEEBM-MNyXkJJGC",
+      "name": "King 等 - 2026 - CyberGFM Graph Foundation Models for Lateral Movement Detection in Enterprise Networks.pdf",
+      "relpath": "King 等 - 2026 - CyberGFM Graph Foundation Models for Lateral Movement Detection in Enterprise Networks.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/King 等 - 2026 - CyberGFM Graph Foundation Models for Lateral Movement Detection in Enterprise Networks.pdf",
+      "mimeType": "application/pdf",
+      "size": 2777256,
+      "modifiedTime": "2026-12-09T13:37:55.949Z",
+      "webViewLink": "https://drive.google.com/file/d/1azPnkWxrqM6px80P6sEEBM-MNyXkJJGC/view"
+    },
+    {
+      "id": "1iuIyDIjuFDWp2YtJmjbXieM4YuVp99Yt",
+      "name": "Li 等 - 2024 - NODLINK An Online System for Fine-Grained APT Attack Detection and Investigation.pdf",
+      "relpath": "Li 等 - 2024 - NODLINK An Online System for Fine-Grained APT Attack Detection and Investigation.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Li 等 - 2024 - NODLINK An Online System for Fine-Grained APT Attack Detection and Investigation.pdf",
+      "mimeType": "application/pdf",
+      "size": 701047,
+      "modifiedTime": "2026-05-02T08:34:10.875Z",
+      "webViewLink": "https://drive.google.com/file/d/1iuIyDIjuFDWp2YtJmjbXieM4YuVp99Yt/view"
+    },
+    {
+      "id": "1cCy8Y1NSM80cf1Yxu84jwgeZUIEczkel",
+      "name": "ProvPlug_LLM-Driven_Plugins_for_Bridging_Provenance_Graph_Host_Intrusion_Detection_Systems_and_Graph_Neural_Networks.pdf",
+      "relpath": "ProvPlug_LLM-Driven_Plugins_for_Bridging_Provenance_Graph_Host_Intrusion_Detection_Systems_and_Graph_Neural_Networks.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/ProvPlug_LLM-Driven_Plugins_for_Bridging_Provenance_Graph_Host_Intrusion_Detection_Systems_and_Graph_Neural_Networks.pdf",
+      "mimeType": "application/pdf",
+      "size": 5279913,
+      "modifiedTime": "2026-12-08T13:17:23.636Z",
+      "webViewLink": "https://drive.google.com/file/d/1cCy8Y1NSM80cf1Yxu84jwgeZUIEczkel/view"
+    },
+    {
+      "id": "1PHtLBxv-Bimc2TS5ZwlKQ-OeO9oAeQKr",
+      "name": "Sometimes Less is More.pdf",
+      "relpath": "Sometimes Less is More.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Sometimes Less is More.pdf",
+      "mimeType": "application/pdf",
+      "size": 10658976,
+      "modifiedTime": "2026-12-08T14:35:14.321Z",
+      "webViewLink": "https://drive.google.com/file/d/1PHtLBxv-Bimc2TS5ZwlKQ-OeO9oAeQKr/view"
+    },
+    {
+      "id": "1-H6u7xX994ztLI3vAf65FTuku36KMpck",
+      "name": "TUMBLER_Long-term_Practical_Provenance-based_Intrusion_Detection_System_via_Hybrid_Ensemble_Learning.pdf",
+      "relpath": "TUMBLER_Long-term_Practical_Provenance-based_Intrusion_Detection_System_via_Hybrid_Ensemble_Learning.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/TUMBLER_Long-term_Practical_Provenance-based_Intrusion_Detection_System_via_Hybrid_Ensemble_Learning.pdf",
+      "mimeType": "application/pdf",
+      "size": 2563618,
+      "modifiedTime": "2026-12-08T13:17:27.292Z",
+      "webViewLink": "https://drive.google.com/file/d/1-H6u7xX994ztLI3vAf65FTuku36KMpck/view"
+    },
+    {
+      "id": "1Ynt2UsseGz7J4zqayrCH7_8nByzy34k4",
+      "name": "Ur Rehman 等 - 2024 - Flash A Comprehensive Approach to Intrusion Detection via Provenance Graph Representation Learning.pdf",
+      "relpath": "Ur Rehman 等 - 2024 - Flash A Comprehensive Approach to Intrusion Detection via Provenance Graph Representation Learning.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Ur Rehman 等 - 2024 - Flash A Comprehensive Approach to Intrusion Detection via Provenance Graph Representation Learning.pdf",
+      "mimeType": "application/pdf",
+      "size": 611563,
+      "modifiedTime": "2026-12-09T06:41:33.061Z",
+      "webViewLink": "https://drive.google.com/file/d/1Ynt2UsseGz7J4zqayrCH7_8nByzy34k4/view"
+    },
+    {
+      "id": "109T78ecpZIHHZUpV-7Nv55-aa4TGBQo9",
+      "name": "Wang 等 - 2022 - THREATRACE Detecting and Tracing Host-based Threats in Node Level Through Provenance Graph Learning.pdf",
+      "relpath": "Wang 等 - 2022 - THREATRACE Detecting and Tracing Host-based Threats in Node Level Through Provenance Graph Learning.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Wang 等 - 2022 - THREATRACE Detecting and Tracing Host-based Threats in Node Level Through Provenance Graph Learning.pdf",
+      "mimeType": "application/pdf",
+      "size": 1175748,
+      "modifiedTime": "2026-12-09T13:37:56.820Z",
+      "webViewLink": "https://drive.google.com/file/d/109T78ecpZIHHZUpV-7Nv55-aa4TGBQo9/view"
+    },
+    {
+      "id": "13zeYICrwXlux2uLVaJOSzmm7dMdyRKOg",
+      "name": "Yang 等 - 2023 - ProGrapher An Anomaly Detection System based on Provenance Graph Embedding.pdf",
+      "relpath": "Yang 等 - 2023 - ProGrapher An Anomaly Detection System based on Provenance Graph Embedding.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Yang 等 - 2023 - ProGrapher An Anomaly Detection System based on Provenance Graph Embedding.pdf",
+      "mimeType": "application/pdf",
+      "size": 1182809,
+      "modifiedTime": "2026-12-09T13:37:57.940Z",
+      "webViewLink": "https://drive.google.com/file/d/13zeYICrwXlux2uLVaJOSzmm7dMdyRKOg/view"
+    },
+    {
+      "id": "1UY2jq5-2qvTKDdJjUW-aDHPcFHnwmz84",
+      "name": "Zeng 等 - 2022 - SHADEWATCHER Recommendation-guided Cyber Threat Analysis using System Audit Records.pdf",
+      "relpath": "Zeng 等 - 2022 - SHADEWATCHER Recommendation-guided Cyber Threat Analysis using System Audit Records.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/Zeng 等 - 2022 - SHADEWATCHER Recommendation-guided Cyber Threat Analysis using System Audit Records.pdf",
+      "mimeType": "application/pdf",
+      "size": 1529377,
+      "modifiedTime": "2026-12-09T13:37:58.798Z",
+      "webViewLink": "https://drive.google.com/file/d/1UY2jq5-2qvTKDdJjUW-aDHPcFHnwmz84/view"
+    },
+    {
+      "id": "1HtIKprTtQN1eUS5ess3xDmidNoCb0wRO",
+      "name": "prism2026-21.pdf",
+      "relpath": "prism2026-21.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/prism2026-21.pdf",
+      "mimeType": "application/pdf",
+      "size": 215619,
+      "modifiedTime": "2026-12-08T13:11:20.525Z",
+      "webViewLink": "https://drive.google.com/file/d/1HtIKprTtQN1eUS5ess3xDmidNoCb0wRO/view"
+    },
+    {
+      "id": "1cujMCAF2BANK7wAyq8661NzGcus83wBd",
+      "name": "usenixsecurity26-bae.pdf",
+      "relpath": "usenixsecurity26-bae.pdf",
+      "local_path": "/home/antigravity/PIDS-papers/usenixsecurity26-bae.pdf",
+      "mimeType": "application/pdf",
+      "size": 1932622,
+      "modifiedTime": "2026-12-08T12:23:48.833Z",
+      "webViewLink": "https://drive.google.com/file/d/1cujMCAF2BANK7wAyq8661NzGcus83wBd/view"
+    }
+  ]
+}

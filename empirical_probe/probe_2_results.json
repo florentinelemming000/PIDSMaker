@@ -1,0 +1,593 @@
+{
+  "duplicate_overwritten_keys_in_canonical_tokens": {
+    "PROC_CATEGORIES": [
+      {
+        "key": "logd",
+        "first_val": "[CAT_SYSADMIN]",
+        "first_line": 236,
+        "overwritten_val": "[CAT_ANDROID_SYS]",
+        "overwritten_line": 425
+      },
+      {
+        "key": "installd",
+        "first_val": "[CAT_PKGMGR]",
+        "first_line": 313,
+        "overwritten_val": "[CAT_ANDROID_SYS]",
+        "overwritten_line": 429
+      },
+      {
+        "key": "msiexec",
+        "first_val": "[CAT_PKGMGR]",
+        "first_line": 307,
+        "overwritten_val": "[CAT_EXECUTABLE]",
+        "overwritten_line": 596
+      }
+    ],
+    "FILE_DIR_CATEGORIES": []
+  },
+  "ground_truth_divergence_E3": {
+    "E3-CADETS": {
+      "orthrus_count": 76,
+      "reapr_count": 1428,
+      "threatrace_count": 12858,
+      "threatrace_vs_orthrus_inflation_x": 169.2,
+      "jaccard_orthrus_threatrace": 0.00163,
+      "jaccard_orthrus_reapr": 0.01416,
+      "orthrus_missing_in_threatrace": 55,
+      "threatrace_extra_over_orthrus": 12837
+    },
+    "E3-THEIA": {
+      "orthrus_count": 118,
+      "reapr_count": 123,
+      "threatrace_count": 25358,
+      "threatrace_vs_orthrus_inflation_x": 214.9,
+      "jaccard_orthrus_threatrace": 0.00098,
+      "jaccard_orthrus_reapr": 0.57516,
+      "orthrus_missing_in_threatrace": 93,
+      "threatrace_extra_over_orthrus": 25333
+    },
+    "E3-TRACE": {
+      "orthrus_count": 35,
+      "reapr_count": 86,
+      "threatrace_count": 68172,
+      "threatrace_vs_orthrus_inflation_x": 1947.8,
+      "jaccard_orthrus_threatrace": 0.00015,
+      "jaccard_orthrus_reapr": 0.19802,
+      "orthrus_missing_in_threatrace": 25,
+      "threatrace_extra_over_orthrus": 68162
+    },
+    "E3-FIVEDIRECTIONS": {
+      "orthrus_count": 109,
+      "reapr_count": 18,
+      "threatrace_count": 762,
+      "threatrace_vs_orthrus_inflation_x": 7.0,
+      "jaccard_orthrus_threatrace": 0.03814,
+      "jaccard_orthrus_reapr": 0.016,
+      "orthrus_missing_in_threatrace": 77,
+      "threatrace_extra_over_orthrus": 730
+    }
+  },
+  "semantic_erasure_on_orthrus_gt": {
+    "total_gt_entities_audited": 8480,
+    "none_prefix_bug_count": 258,
+    "none_prefix_bug_examples": [
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None nginx",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "nginx",
+        "true_class_if_fixed": "webserver"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None vUgefal",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "vUgefal",
+        "true_class_if_fixed": "binary"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None nginx",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "nginx",
+        "true_class_if_fixed": "webserver"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None main",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "main",
+        "true_class_if_fixed": "binary"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None nginx",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "nginx",
+        "true_class_if_fixed": "webserver"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None XIM",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "XIM",
+        "true_class_if_fixed": "binary"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None tmux-1002",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "tmux-1002",
+        "true_class_if_fixed": "binary"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None python2.7",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "python2.7",
+        "true_class_if_fixed": "runtime"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None sendmail",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "sendmail",
+        "true_class_if_fixed": "mail"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None minions",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "minions",
+        "true_class_if_fixed": "binary"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None sendmail",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "sendmail",
+        "true_class_if_fixed": "mail"
+      },
+      {
+        "dataset": "E3-CADETS",
+        "raw_label": "None sendmail",
+        "extracted_basename": "None",
+        "assigned_class": "executable",
+        "true_cmd_if_fixed": "sendmail",
+        "true_class_if_fixed": "mail"
+      }
+    ],
+    "win_exe_misclassified_as_win_system_count": 864,
+    "win_exe_misclassified_examples": [
+      {
+        "dataset": "E3-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files (x86)\\\\Microsoft Office\\\\Office15\\\\WINWORD.EXE\\\" /n \\\"C:\\\\Users\\\\admin\\\\Documents\\\\MissleAlert.rtf\\\" /o \\\"\\\"",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E3-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\WINDOWS\\\\system32\\\\SearchProtocolHost.exe\\\" Global\\\\UsGthrFltPipeMssGthrPipe257_ Global\\\\UsGthrCtrlFltPipeMssGthrPipe257 1 -21474",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E3-FIVEDIRECTIONS",
+        "raw_label": "None \\\"cmd.exe\\\"",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E3-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files (x86)\\\\Microsoft Office\\\\Office15\\\\EXCEL.EXE\\\" /dde",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E3-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files\\\\Mozilla Firefox\\\\firefox.exe\\\" ",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None c:\\\\windows\\\\system32\\\\svchost.exe -k netsvcs -p -s BITS",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Users\\\\admin\\\\AppData\\\\Local\\\\Temp\\\\ctfhost2.exe\\\"",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files\\\\mozilla\\\\firefox\\\\firefox.exe\\\" ",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files\\\\OpenSSH-Win64\\\\sshd.exe\\\"",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None c:\\\\windows\\\\system32\\\\svchost.exe -k netsvcs",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files\\\\mozilla\\\\firefox\\\\firefox.exe\\\" ",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None C:\\\\WINDOWS\\\\system32\\\\svchost.exe -k appmodel -p -s tiledatamodelsvc",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files\\\\mozilla\\\\firefox\\\\firefox.exe\\\" -contentproc --channel=\\\"7900.130.1597126596\\\\2004293799\\\" -childID 27 -isForBrows",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None \\\"C:\\\\Program Files\\\\mozilla\\\\firefox\\\\firefox.exe\\\" ",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      },
+      {
+        "dataset": "E5-FIVEDIRECTIONS",
+        "raw_label": "None C:\\\\WINDOWS\\\\system32\\\\wbem\\\\wmiprvse.exe -secured -Embedding",
+        "extracted_basename": "None",
+        "assigned_class": "win_system"
+      }
+    ],
+    "quoted_path_whitespace_split_bug_count": 0,
+    "quoted_path_examples": [],
+    "lowercase_win_file_category_miss_count": 0,
+    "lowercase_win_file_examples": [],
+    "extension_overrides_sensitive_dir_count": 3,
+    "extension_overrides_examples": [
+      {
+        "dataset": "E3-THEIA",
+        "raw_label": "/tmp/memtrace.so",
+        "extension_assigned_class": "library",
+        "overridden_dir_category": "[FCAT_TMP]"
+      },
+      {
+        "dataset": "E3-THEIA",
+        "raw_label": "/etc/firefox/native-messaging-hosts/passwordfile.dat",
+        "extension_assigned_class": "data",
+        "overridden_dir_category": "[FCAT_CONFIG]"
+      },
+      {
+        "dataset": "h501",
+        "raw_label": "/Device/HarddiskVolume1/Users/sysadmin/AppData/Roaming/Microsoft/Windows/Recent/export.zip.lnk",
+        "extension_assigned_class": "data",
+        "overridden_dir_category": "[FCAT_CONFIG]"
+      }
+    ],
+    "cmd_arg_erasure_count": 769,
+    "cmd_arg_erasure_examples": [
+      {
+        "dataset": "E3-THEIA",
+        "raw_label": "/bin/dash /bin/sh -c ./gtcache &>/dev/null &",
+        "token_count": 6,
+        "canonical_class": "shell",
+        "first_3_token_weight_share": 0.725,
+        "last_3_payload_weight_share": 0.275
+      },
+      {
+        "dataset": "E3-TRACE",
+        "raw_label": "/home/admin/command-not-fou /usr/bin/python3 /usr/lib/command-not-found -- portscan",
+        "token_count": 5,
+        "canonical_class": "executable",
+        "first_3_token_weight_share": 0.78,
+        "last_3_payload_weight_share": 0.42
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      },
+      {
+        "dataset": "E5-THEIA",
+        "raw_label": "/usr/sbin/sshd sshd: admin [priv]  ",
+        "token_count": 4,
+        "canonical_class": "ssh",
+        "first_3_token_weight_share": 0.8625,
+        "last_3_payload_weight_share": 0.6375
+      }
+    ],
+    "gt_class_distribution_by_dataset": {
+      "E3-CADETS": {
+        "subject:executable": 41,
+        "netflow:port_reg": 4,
+        "netflow:port_http": 14,
+        "file:tmp": 8,
+        "file:log": 3,
+        "file:procfs": 1,
+        "file:unknown": 4,
+        "file:sysfs": 1,
+        "netflow:port_eph": 1,
+        "file:homedir": 1,
+        "file:source": 1
+      },
+      "E3-CLEARSCOPE": {
+        "file:app_data": 40,
+        "subject:executable": 1
+      },
+      "E3-FIVEDIRECTIONS": {
+        "netflow:port_http": 6,
+        "subject:executable": 35,
+        "file:user_desktop": 4,
+        "subject:win_system": 5,
+        "file:document": 43,
+        "file:progdata": 3,
+        "file:unknown": 14,
+        "file:homedir": 5,
+        "file:executable": 1,
+        "file:config": 4
+      },
+      "E3-THEIA": {
+        "subject:executable": 65,
+        "subject:browser": 30,
+        "file:library": 1,
+        "file:log": 4,
+        "file:config": 3,
+        "file:data": 1,
+        "netflow:port_http": 10,
+        "subject:shell": 1,
+        "file:homedir": 2,
+        "netflow:unknown": 1,
+        "file:unknown": 1
+      },
+      "E3-TRACE": {
+        "subject:browser": 3,
+        "subject:executable": 19,
+        "file:sysadmin": 2,
+        "file:log": 1,
+        "file:homedir": 1,
+        "file:tmp": 3,
+        "subject:sysadmin": 4,
+        "subject:shell": 1,
+        "file:config": 2
+      },
+      "E5-CADETS": {
+        "subject:executable": 105,
+        "file:unknown": 10,
+        "netflow:port_eph": 7,
+        "netflow:port_http": 3,
+        "file:sysadmin": 1
+      },
+      "E5-CLEARSCOPE": {
+        "file:unknown": 10,
+        "subject:executable": 31,
+        "file:app_data": 5,
+        "file:executable": 3,
+        "file:config": 1,
+        "file:database_file": 2
+      },
+      "E5-FIVEDIRECTIONS": {
+        "subject:executable": 29,
+        "file:homedir": 9,
+        "file:executable": 4,
+        "file:user_desktop": 2,
+        "subject:win_system": 11,
+        "file:unknown": 19,
+        "netflow:port_http": 28,
+        "file:document": 48,
+        "netflow:port_reg": 7,
+        "file:config": 1
+      },
+      "E5-THEIA": {
+        "subject:ssh": 51,
+        "subject:browser": 12,
+        "netflow:port_eph": 3,
+        "file:log": 1,
+        "file:runtime": 1,
+        "subject:unknown": 1,
+        "netflow:port_http": 1
+      },
+      "E5-TRACE": {
+        "subject:ssh": 21,
+        "subject:browser": 10,
+        "netflow:port_http": 4,
+        "file:unknown": 16,
+        "subject:sysadmin": 5,
+        "file:sysfs": 2,
+        "file:homedir": 7,
+        "file:config": 1,
+        "subject:shell": 3,
+        "file:sysadmin": 2
+      },
+      "atlasv2_edr": {
+        "subject:win_system": 28,
+        "subject:shell": 35,
+        "subject:scripting": 10,
+        "subject:executable": 16
+      },
+      "atlasv2_h1": {
+        "subject:win_system": 677,
+        "file:unknown": 62,
+        "subject:svchost": 157,
+        "file:executable": 161,
+        "subject:shell": 56,
+        "subject:init": 12,
+        "subject:sysadmin": 50,
+        "file:library": 15,
+        "subject:cron": 9,
+        "netflow:port_reg": 13,
+        "file:source": 6,
+        "subject:editor": 2,
+        "netflow:port_http": 40,
+        "subject:runtime": 10,
+        "netflow:port_https": 13,
+        "subject:executable": 7,
+        "netflow:port_eph": 4,
+        "subject:scripting": 4
+      },
+      "carbanakv2_edr": {
+        "subject:scripting": 1783,
+        "subject:shell": 431,
+        "subject:win_system": 76,
+        "subject:ssh": 103,
+        "subject:runtime": 4,
+        "subject:executable": 11,
+        "subject:init": 28,
+        "subject:sysadmin": 17
+      },
+      "h051": {
+        "subject:win_system": 40,
+        "netflow:port_ssh": 2,
+        "netflow:port_http": 34,
+        "netflow:port_eph": 9,
+        "file:library": 1,
+        "netflow:port_reg": 4,
+        "file:executable": 1,
+        "file:user_downloads": 1,
+        "subject:sysadmin": 8,
+        "subject:shell": 4,
+        "subject:init": 1,
+        "subject:svchost": 6,
+        "file:unknown": 2,
+        "file:data_pkg": 1
+      },
+      "h201": {
+        "netflow:port_http": 1415,
+        "subject:win_system": 18,
+        "subject:svchost": 5,
+        "netflow:port_eph": 1425,
+        "subject:sysadmin": 6,
+        "netflow:port_reg": 13,
+        "netflow:port_netbios": 1,
+        "file:unknown": 2,
+        "subject:shell": 13,
+        "netflow:port_low": 4,
+        "file:executable": 1,
+        "file:user_downloads": 1,
+        "file:library": 1
+      },
+      "h501": {
+        "netflow:port_https": 350,
+        "netflow:port_eph": 349,
+        "file:user_downloads": 2,
+        "file:unknown": 4,
+        "file:data": 9,
+        "file:executable": 7,
+        "file:document": 1,
+        "file:user_cache": 1,
+        "file:archive": 1,
+        "file:library": 1,
+        "subject:win_system": 11,
+        "subject:ssh": 1,
+        "netflow:port_ssh": 1,
+        "subject:svchost": 6,
+        "subject:sysadmin": 1,
+        "subject:shell": 3,
+        "subject:init": 1
+      }
+    }
+  },
+  "clearscope_e3_sample_oov_and_schema": {
+    "total_events": 16290,
+    "total_nodes": 725,
+    "subjects": 22,
+    "files": 513,
+    "netflows": 190,
+    "subjects_with_None_path": "22/22 (100.0%)",
+    "subjects_with_None_cmd": "0/22 (0.0%)",
+    "train_nodes": 276,
+    "test_nodes": 491,
+    "unseen_test_nodes": "449/491 (91.4%)",
+    "test_nodes_100pct_OOV_zero_vector": "0/491 (0.0%)",
+    "test_nodes_partial_OOV": "279/491 (56.8%)",
+    "oov_zero_collapse_examples": []
+  }
+}
