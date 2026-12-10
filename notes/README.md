@@ -38,6 +38,9 @@
   - 第二阶段：4 组只读实证探针核心量化统计摘要；
   - 第三阶段：面向 **ISSTA**（差分蜕变测试 + 无标签保形阈值校准）、**ACL**（命令行 5 元语义角色意图解析 + 免幻觉锚定研判）、**ICML**（抗上下文稀释与抗超级枢纽淹没的极值保留 `EV-GNN`）、**ICML/ISSTA**（跨重启伪因果缝合 + 正交 Procrustes 持续溯源学习）的 4 套完整研究方案。
 
+- **`notes/ACL_RESEARCH_PLAN_CMDSRL.md`（已选定研究点二 `COMPASS` 详细顶会科研执行蓝图）**：
+  - 融合 ACL / ICML / ISSTA / 安全顶会四维审稿视角的完整方法论设计（`CmdSRL` + `CF-SPIDER` + `CiteProv`）、`PIDSMaker` 模块接口映射、RQ1–RQ5 全方位实验矩阵与五阶段 CPU/GPU 协同执行计划。
+
 - **`empirical_probe/`（可复现实证诊断探针脚本与原始 JSON/文本输出）**：
   - `probe_1_leaderboard_thresholds.py` / `probe_1_results.json`：162 组官方评测 JSON（774 组超参配置）与 5 随机种子稳定性、双峰阈值崩溃审计；
   - `probe_2_semantic_and_gt_audit.py` / `probe_2_results.json`：多版本 Ground Truth 标签膨胀对比与 8,480 个真实 APT 实体上的 SPIDER/Word2Vec 语义抹除与分类 Bug 审计；
