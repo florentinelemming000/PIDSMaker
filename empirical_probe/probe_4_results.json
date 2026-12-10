@@ -1,0 +1,9 @@
+{
+  "threshold_95pct": 0.0581,
+  "flagged_moderate_deg_entities": 18,
+  "orig_mean_loss": 1.4316,
+  "naive_random_10edges_mean_loss": 2.12,
+  "context_aligned_10edges_mean_loss": 0.0213,
+  "naive_evasion_success": "1/18 (5.6%)",
+  "context_aligned_evasion_success": "17/18 (94.4%)"
+}

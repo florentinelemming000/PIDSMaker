@@ -1,0 +1,76 @@
+{
+  "dataset": "CLEARSCOPE_E3 (clearscope_e3_sample)",
+  "silent_tensor_and_eval_bugs": {
+    "graph_reindexer_bug": {
+      "total_batch_node_instances": 1001,
+      "corrupted_doubled_node_instances": 233,
+      "corruption_rate_pct": 23.28,
+      "max_feature_norm_inflation": 2.0,
+      "corrupted_by_entity_type": {
+        "file": "127/724 (17.54%)",
+        "netflow": "51/208 (24.52%)",
+        "subject": "55/69 (79.71%)"
+      }
+    },
+    "tgn_historical_neighbor_zeroing_bug": {
+      "total_tgn_subgraph_nodes": 1049,
+      "zeroed_out_historical_nodes": 48,
+      "zeroed_out_rate_pct": 4.58
+    },
+    "node_eval_is_seen_int_vs_str_bug_returns": 0
+  },
+  "topology_and_self_supervision_collapse": {
+    "num_active_nodes": 725,
+    "max_degree": 16220,
+    "median_degree": 3,
+    "mean_degree": 44.94,
+    "top_1pct_hubs_incident_edge_share_pct": 80.78,
+    "marginal_edge_type_entropy_bits": 1.234,
+    "conditional_edge_type_entropy_given_node_types_bits": 0.628,
+    "pair_type_breakdown": {
+      "subject->subject": {
+        "events": 11380,
+        "cond_entropy_bits": 0.528,
+        "dominant_op": "EVENT_READ",
+        "dominant_op_pct": 88.05
+      },
+      "subject->file": {
+        "events": 1604,
+        "cond_entropy_bits": 0.434,
+        "dominant_op": "EVENT_WRITE",
+        "dominant_op_pct": 93.02
+      },
+      "file->subject": {
+        "events": 2706,
+        "cond_entropy_bits": 1.029,
+        "dominant_op": "EVENT_READ",
+        "dominant_op_pct": 65.67
+      },
+      "netflow->subject": {
+        "events": 465,
+        "cond_entropy_bits": 1.482,
+        "dominant_op": "EVENT_RECVFROM",
+        "dominant_op_pct": 51.18
+      },
+      "subject->netflow": {
+        "events": 135,
+        "cond_entropy_bits": 0.415,
+        "dominant_op": "EVENT_SENDTO",
+        "dominant_op_pct": 93.33
+      }
+    },
+    "behavior_signature_burst_collapse_mean_ratio": 78.8,
+    "behavior_signature_max_collapse_ratio": 2703.3,
+    "nodes_sharing_identical_1hop_set_signature_pct": 98.62
+  },
+  "evasion_naive_vs_context_distortion": {
+    "threshold_95pct_val": 0.0443,
+    "num_flagged_target_processes": 1,
+    "mean_original_anomaly_loss": 1.655,
+    "mean_naive_mimicry_loss_10edges": 1.5911,
+    "mean_context_distortion_loss_10edges": 1.6208,
+    "naive_mimicry_evasion_rate": "0/1 (0.0%)",
+    "context_distortion_evasion_rate": "0/1 (0.0%)",
+    "score_drop_pct_context_distortion": 2.1
+  }
+}

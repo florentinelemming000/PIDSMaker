@@ -1,0 +1,74 @@
+=== CONCRETE BAD CASES FROM PROBE 1 (CADETS_E3 & THRESHOLD COLLAPSE) ===
+  [CADETS_E3] ocrapt            | ADP=1.0    | AP=0.07521 | F1=0.01783 | Rec=0.29412 | AUC=0.83498 | TP=20   FP=2156   FN=48   | val_score=0.0
+  [CADETS_E3] pretrained_velox  | ADP=1.0    | AP=0.27117 | F1=0.30769 | Rec=0.20588 | AUC=0.82252 | TP=14   FP=9      FN=54   | val_score=0.0
+  [CADETS_E3] velox             | ADP=0.944  | AP=0.09181 | F1=0.2     | Rec=0.11765 | AUC=0.83181 | TP=8    FP=4      FN=60   | val_score=0.0
+  [CADETS_E3] orthrus           | ADP=0.862  | AP=0.17443 | F1=0.13158 | Rec=0.07353 | AUC=0.81362 | TP=5    FP=3      FN=63   | val_score=0.0
+  [CADETS_E3] shadewatcher      | ADP=0.744  | AP=0.03036 | F1=0.05063 | Rec=0.02941 | AUC=0.70314 | TP=2    FP=9      FN=66   | val_score=1.8200036029769238
+  [CADETS_E3] magic             | ADP=0.725  | AP=0.05178 | F1=0.00342 | Rec=0.75    | AUC=0.84388 | TP=51   FP=29677  FN=17   | val_score=0.0
+  [CADETS_E3] nodlink           | ADP=0.668  | AP=0.01602 | F1=0.00203 | Rec=0.94118 | AUC=0.86798 | TP=64   FP=62919  FN=4    | val_score=0.0
+  [CADETS_E3] kairos            | ADP=0.637  | AP=0.16026 | F1=0.24096 | Rec=0.14706 | AUC=0.80601 | TP=10   FP=5      FN=58   | val_score=0.0
+  [CADETS_E3] rcaid             | ADP=0.62   | AP=0.01932 | F1=0.02817 | Rec=0.01471 | AUC=0.67786 | TP=1    FP=2      FN=67   | val_score=0.0
+  [CADETS_E3] flash             | ADP=0.434  | AP=0.02301 | F1=0.0007  | Rec=0.44118 | AUC=0.51298 | TP=30   FP=85809  FN=38   | val_score=0.0
+  [CADETS_E3] egraphsage        | ADP=0.134  | AP=0.01265 | F1=0.0     | Rec=0.0     | AUC=0.7407  | TP=0    FP=8      FN=111  | val_score=1.9457520824481704
+  [CADETS_E3] threatrace        | ADP=0.014  | AP=0.00112 | F1=0.01802 | Rec=0.01471 | AUC=0.54763 | TP=1    FP=42     FN=67   | val_score=0.0
+  [CADETS_E3] prographer        | ADP=0.009  | AP=0.00096 | F1=0.01735 | Rec=0.05882 | AUC=0.61146 | TP=4    FP=389    FN=64   | val_score=-8.408499912549091
+  [CADETS_E3] jbeil             | ADP=0.005  | AP=0.00026 | F1=0.0     | Rec=0.0     | AUC=0.67006 | TP=0    FP=5      FN=149  | val_score=1.8812862086602768
+  [CADETS_E3] lares             | ADP=0.005  | AP=0.00048 | F1=0.0     | Rec=0.0     | AUC=0.69626 | TP=0    FP=1      FN=108  | val_score=0.0
+  [CADETS_E3] euler             | ADP=0.004  | AP=0.00089 | F1=0.0     | Rec=0.0     | AUC=0.78584 | TP=0    FP=33     FN=111  | val_score=1.9999921140195895
+  [CADETS_E3] anomal_e          | ADP=0.003  | AP=0.00032 | F1=0.0     | Rec=0.0     | AUC=0.77835 | TP=0    FP=1      FN=111  | val_score=0.0
+  [CADETS_E3] argus             | ADP=0.0    | AP=9e-05   | F1=0.0     | Rec=0.0     | AUC=0.5     | TP=0    FP=0      FN=108  | val_score=1.23632824038007
+
+=== CONCRETE THRESHOLD UNDER-ALERT EXAMPLES ===
+  anomal_e          on ATLASV2_EDR    | AUC=0.84331 ADP=0.001 -> Recall=0.0 F1=0.0 (TP=0, FP=2, FN=25, thr=1.4315375089645386)
+  anomal_e          on CADETS_E3      | AUC=0.77835 ADP=0.003 -> Recall=0.0 F1=0.0 (TP=0, FP=1, FN=111, thr=2.5039196014404297)
+  anomal_e          on CLEARSCOPE_E3  | AUC=0.81588 ADP=0.002 -> Recall=0.0 F1=0.0 (TP=0, FP=368, FN=142, thr=1.1012098789215088)
+  anomal_e          on THEIA_E3       | AUC=0.91638 ADP=0.014 -> Recall=0.0 F1=0.0 (TP=0, FP=0, FN=254, thr=1.8850271701812744)
+  anomal_e          on THEIA_E5       | AUC=0.96342 ADP=0.003 -> Recall=0.0 F1=0.0 (TP=0, FP=17, FN=96, thr=12.23910140991211)
+  anomal_e          on optc_h051      | AUC=0.91122 ADP=0.001 -> Recall=0.0 F1=0.0 (TP=0, FP=289, FN=223, thr=0.6021590828895569)
+  anomal_e          on optc_h201      | AUC=0.78297 ADP=0.005 -> Recall=0.0 F1=0.0 (TP=0, FP=1721, FN=3025, thr=6.203997611999512)
+  anomal_e          on optc_h501      | AUC=0.82306 ADP=0.003 -> Recall=0.0 F1=0.0 (TP=0, FP=39, FN=921, thr=2.587214469909668)
+  egraphsage        on CLEARSCOPE_E3  | AUC=0.83383 ADP=0.002 -> Recall=0.0 F1=0.0 (TP=0, FP=5545, FN=142, thr=0.1743066906929016)
+  egraphsage        on THEIA_E3       | AUC=0.82692 ADP=0.521 -> Recall=0.00394 F1=0.00784 (TP=1, FP=0, FN=253, thr=16.02685546875)
+
+=== CONCRETE ALERT-FATIGUE FLOOD EXAMPLES ===
+  flash             on THEIA_E5       | FP=653799 TP=27 F1=8e-05 ADP=0.25
+  flash             on THEIA_E3       | FP=288572 TP=46 F1=0.00032 ADP=0.553
+  magic             on THEIA_E3       | FP=186684 TP=109 F1=0.00117 ADP=1.0
+  magic             on THEIA_E5       | FP=180668 TP=65 F1=0.00072 ADP=0.25
+  flash             on optc_h501      | FP=159802 TP=399 F1=0.00496 ADP=0.2
+  prographer        on THEIA_E3       | FP=117294 TP=34 F1=0.00058 ADP=0.251
+  nodlink           on optc_h501      | FP=111583 TP=375 F1=0.00665 ADP=0.125
+  nodlink           on optc_h051      | FP=99992 TP=29 F1=0.00058 ADP=0.25
+
+=== CONCRETE BAD CASES FROM PROBE 2 (SEMANTIC ERASURE & BUGS) ===
+  [Bug A: 'None <cmd>' -> extracted_basename='None' -> 'binary']
+    {'dataset': 'E3-CADETS', 'raw_label': 'None nginx', 'extracted_basename': 'None', 'assigned_class': 'executable', 'true_cmd_if_fixed': 'nginx', 'true_class_if_fixed': 'webserver'}
+    {'dataset': 'E3-CADETS', 'raw_label': 'None vUgefal', 'extracted_basename': 'None', 'assigned_class': 'executable', 'true_cmd_if_fixed': 'vUgefal', 'true_class_if_fixed': 'binary'}
+    {'dataset': 'E3-CADETS', 'raw_label': 'None nginx', 'extracted_basename': 'None', 'assigned_class': 'executable', 'true_cmd_if_fixed': 'nginx', 'true_class_if_fixed': 'webserver'}
+    {'dataset': 'E3-CADETS', 'raw_label': 'None main', 'extracted_basename': 'None', 'assigned_class': 'executable', 'true_cmd_if_fixed': 'main', 'true_class_if_fixed': 'binary'}
+    {'dataset': 'E3-CADETS', 'raw_label': 'None nginx', 'extracted_basename': 'None', 'assigned_class': 'executable', 'true_cmd_if_fixed': 'nginx', 'true_class_if_fixed': 'webserver'}
+    {'dataset': 'E3-CADETS', 'raw_label': 'None XIM', 'extracted_basename': 'None', 'assigned_class': 'executable', 'true_cmd_if_fixed': 'XIM', 'true_class_if_fixed': 'binary'}
+  [Bug B: Malicious Windows .exe -> misclassified as 'win_system']
+    {'dataset': 'E3-FIVEDIRECTIONS', 'raw_label': 'None \\"C:\\\\Program Files (x86)\\\\Microsoft Office\\\\Office15\\\\WINWORD.EXE\\" /n \\"C:\\\\Users\\\\admin\\\\Documents\\\\MissleAlert.rtf\\" /o \\"\\"', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+    {'dataset': 'E3-FIVEDIRECTIONS', 'raw_label': 'None \\"C:\\\\WINDOWS\\\\system32\\\\SearchProtocolHost.exe\\" Global\\\\UsGthrFltPipeMssGthrPipe257_ Global\\\\UsGthrCtrlFltPipeMssGthrPipe257 1 -21474', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+    {'dataset': 'E3-FIVEDIRECTIONS', 'raw_label': 'None \\"cmd.exe\\"', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+    {'dataset': 'E3-FIVEDIRECTIONS', 'raw_label': 'None \\"C:\\\\Program Files (x86)\\\\Microsoft Office\\\\Office15\\\\EXCEL.EXE\\" /dde', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+    {'dataset': 'E3-FIVEDIRECTIONS', 'raw_label': 'None \\"C:\\\\Program Files\\\\Mozilla Firefox\\\\firefox.exe\\" ', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+    {'dataset': 'E5-FIVEDIRECTIONS', 'raw_label': 'None c:\\\\windows\\\\system32\\\\svchost.exe -k netsvcs -p -s BITS', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+    {'dataset': 'E5-FIVEDIRECTIONS', 'raw_label': 'None \\"C:\\\\Users\\\\admin\\\\AppData\\\\Local\\\\Temp\\\\ctfhost2.exe\\"', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+    {'dataset': 'E5-FIVEDIRECTIONS', 'raw_label': 'None \\"C:\\\\Program Files\\\\mozilla\\\\firefox\\\\firefox.exe\\" ', 'extracted_basename': 'None', 'assigned_class': 'win_system'}
+  [Bug C: Multi-arg malicious command lines erased & down-weighted by Word2Vec decline_rate=30]
+    {'dataset': 'E3-THEIA', 'raw_label': '/bin/dash /bin/sh -c ./gtcache &>/dev/null &', 'token_count': 6, 'canonical_class': 'shell', 'first_3_token_weight_share': 0.725, 'last_3_payload_weight_share': 0.275}
+    {'dataset': 'E3-TRACE', 'raw_label': '/home/admin/command-not-fou /usr/bin/python3 /usr/lib/command-not-found -- portscan', 'token_count': 5, 'canonical_class': 'executable', 'first_3_token_weight_share': 0.78, 'last_3_payload_weight_share': 0.42}
+    {'dataset': 'E5-THEIA', 'raw_label': '/usr/sbin/sshd sshd: admin [priv]  ', 'token_count': 4, 'canonical_class': 'ssh', 'first_3_token_weight_share': 0.8625, 'last_3_payload_weight_share': 0.6375}
+  [GT Class Distribution on h501, carbanakv2_edr, E3-CADETS, E3-CLEARSCOPE]
+    E3-CADETS: {'subject:executable': 41, 'netflow:port_reg': 4, 'netflow:port_http': 14, 'file:tmp': 8, 'file:log': 3, 'file:procfs': 1, 'file:unknown': 4, 'file:sysfs': 1, 'netflow:port_eph': 1, 'file:homedir': 1, 'file:source': 1}
+    E3-THEIA: {'subject:executable': 65, 'subject:browser': 30, 'file:library': 1, 'file:log': 4, 'file:config': 3, 'file:data': 1, 'netflow:port_http': 10, 'subject:shell': 1, 'file:homedir': 2, 'netflow:unknown': 1, 'file:unknown': 1}
+    E3-CLEARSCOPE: {'file:app_data': 40, 'subject:executable': 1}
+    h501: {'netflow:port_https': 350, 'netflow:port_eph': 349, 'file:user_downloads': 2, 'file:unknown': 4, 'file:data': 9, 'file:executable': 7, 'file:document': 1, 'file:user_cache': 1, 'file:archive': 1, 'file:library': 1, 'subject:win_system': 11, 'subject:ssh': 1, 'netflow:port_ssh': 1, 'subject:svchost': 6, 'subject:sysadmin': 1, 'subject:shell': 3, 'subject:init': 1}
+    h201: {'netflow:port_http': 1415, 'subject:win_system': 18, 'subject:svchost': 5, 'netflow:port_eph': 1425, 'subject:sysadmin': 6, 'netflow:port_reg': 13, 'netflow:port_netbios': 1, 'file:unknown': 2, 'subject:shell': 13, 'netflow:port_low': 4, 'file:executable': 1, 'file:user_downloads': 1, 'file:library': 1}
+    carbanakv2_edr: {'subject:scripting': 1783, 'subject:shell': 431, 'subject:win_system': 76, 'subject:ssh': 103, 'subject:runtime': 4, 'subject:executable': 11, 'subject:init': 28, 'subject:sysadmin': 17}
+    atlasv2_edr: {'subject:win_system': 28, 'subject:shell': 35, 'subject:scripting': 10, 'subject:executable': 16}
+
+=== MODERATE-DEGREE (1..50) CONTEXT-DISTORTION VS NAIVE MIMICRY ON CLEARSCOPE_E3 ===
+  {'threshold_95pct': 0.0581, 'flagged_moderate_deg_entities': 18, 'orig_mean_loss': 1.4316, 'naive_random_10edges_mean_loss': 2.12, 'context_aligned_10edges_mean_loss': 0.0213, 'naive_evasion_success': '1/18 (5.6%)', 'context_aligned_evasion_success': '17/18 (94.4%)'}
