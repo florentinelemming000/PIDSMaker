@@ -38,8 +38,10 @@
   - 第二阶段：4 组只读实证探针核心量化统计摘要；
   - 第三阶段：面向 **ISSTA**（差分蜕变测试 + 无标签保形阈值校准）、**ACL**（命令行 5 元语义角色意图解析 + 免幻觉锚定研判）、**ICML**（抗上下文稀释与抗超级枢纽淹没的极值保留 `EV-GNN`）、**ICML/ISSTA**（跨重启伪因果缝合 + 正交 Procrustes 持续溯源学习）的 4 套完整研究方案。
 
-- **`notes/ACL_RESEARCH_PLAN_CMDSRL.md`（已选定研究点二 `COMPASS` 详细顶会科研执行蓝图）**：
-  - 融合 ACL / ICML / ISSTA / 安全顶会四维审稿视角的完整方法论设计（`CmdSRL` + `CF-SPIDER` + `CiteProv`）、`PIDSMaker` 模块接口映射、RQ1–RQ5 全方位实验矩阵与五阶段 CPU/GPU 协同执行计划。
+- **`notes/ACL_RESEARCH_PLAN_CMDSRL.md` & `notes/plans/`（科研计划多版本完整保留）**：
+  - `notes/plans/ACL_RESEARCH_PLAN_v1.md`（V1 初稿：四维审稿叙事与 `CmdSRL + CF-SPIDER + CiteProv` 初步蓝图）
+  - `notes/plans/ACL_RESEARCH_PLAN_v2.md`（V2 审稿快修简版：逐条吸收红队审稿重构要点）
+  - `notes/plans/ACL_RESEARCH_PLAN_v3.md`（**V3 完整详尽加固版**：全面恢复并深化 V1 跨社区切入点、四大痛点与四类前人路线源码实证，同时完整融合三模态 `EntitySRL` 5 个真实样例、四路统一 `RoleGatedSlotPooling`、`Beh-SoftSupCon` + Algorithm 1、`De-lex CiteProv`、Strict Disjoint 划分、8 级消融、外部语料探针与 ~40 GPU-h 详细算力预算）
 
 - **`empirical_probe/`（可复现实证诊断探针脚本与原始 JSON/文本输出）**：
   - `probe_1_leaderboard_thresholds.py` / `probe_1_results.json`：162 组官方评测 JSON（774 组超参配置）与 5 随机种子稳定性、双峰阈值崩溃审计；
