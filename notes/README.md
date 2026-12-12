@@ -40,8 +40,9 @@
 
 - **`notes/ACL_RESEARCH_PLAN_CMDSRL.md` & `notes/plans/`（科研计划多版本完整保留）**：
   - `notes/plans/ACL_RESEARCH_PLAN_v1.md`（V1 初稿：四维审稿叙事与 `CmdSRL + CF-SPIDER + CiteProv` 初步蓝图）
-  - `notes/plans/ACL_RESEARCH_PLAN_v2.md`（V2 审稿快修简版：逐条吸收红队审稿重构要点）
-  - `notes/plans/ACL_RESEARCH_PLAN_v3.md`（**V3 完整详尽加固版**：全面恢复并深化 V1 跨社区切入点、四大痛点与四类前人路线源码实证，同时完整融合三模态 `EntitySRL` 5 个真实样例、四路统一 `RoleGatedSlotPooling`、`Beh-SoftSupCon` + Algorithm 1、`De-lex CiteProv`、Strict Disjoint 划分、8 级消融、外部语料探针与 ~40 GPU-h 详细算力预算）
+  - `notes/plans/ACL_RESEARCH_PLAN_v2.md`（V2 一轮审稿快修简版：逐条吸收一轮审稿重构要点）
+  - `notes/plans/ACL_RESEARCH_PLAN_v3.md`（V3 完整详尽版：恢复并深化四大痛点、四类前人实证与完整实验子表）
+  - `notes/plans/ACL_RESEARCH_PLAN_v4.md`（**V4 两轮红队审稿冻结定稿**：切断教师 `log_sig` 输入-目标捷径、规则外 $\mathcal{L}_{\text{Equiv}}$ + 有向原型排斥 $\mathcal{L}_{\text{Sens}}$、<12 GB 跨 OS Disjoint 预训练池、分级脱敏 `Tiered De-lex CiteProv`、实例级对数频次签名、显式前向填充门控池化与两步摸底算力计划）
 
 - **`empirical_probe/`（可复现实证诊断探针脚本与原始 JSON/文本输出）**：
   - `probe_1_leaderboard_thresholds.py` / `probe_1_results.json`：162 组官方评测 JSON（774 组超参配置）与 5 随机种子稳定性、双峰阈值崩溃审计；
