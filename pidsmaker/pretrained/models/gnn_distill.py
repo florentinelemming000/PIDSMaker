@@ -56,25 +56,200 @@ def get_gnn_distill_encoder_config(
     )
 
 
-class ProvenanceGNNDistill(nn.Module):
-    """T5 encoder-only model for GNN neighborhood distillation pretraining.
+class RoleGatedSlotPooling(nn.Module):
+    """Explicit-delimiter forward-fill role-gated pooling with automatic mean-pool fallback.
 
-    Uses only the T5 encoder to produce entity embeddings from tokens.
-    A projection MLP maps the mean-pooled encoder output to the GNN
-    embedding space. At inference, only the encoder is used (skip_cls=True).
-
-    The GNN teacher is separate and managed by the training loop.
+    Bottleneck gate dimension: ``g = gate_hidden_dim if gate_hidden_dim > 0 else max(32, H // 4)``.
+    At ``H=256`` (``g=64``), adds only ~0.083M parameters (total model <6M).
+    Registers ``slot_delimiter_ids`` as a persistent LongTensor buffer so checkpoints
+    remain 100% ``torch.load(..., weights_only=True)`` compatible.
     """
 
-    def __init__(self, config: T5Config, gnn_hidden_dim: int):
+    def __init__(
+        self,
+        hidden_dim: int,
+        num_slots: int = 5,
+        slot_delimiter_ids: Optional[List[int]] = None,
+        gate_hidden_dim: int = 0,
+        eps: float = 1e-6,
+    ):
+        super().__init__()
+        self.hidden_dim = hidden_dim
+        self.num_slots = num_slots
+        self.gate_hidden_dim = gate_hidden_dim if gate_hidden_dim > 0 else max(32, hidden_dim // 4)
+        self.eps = eps
+
+        delim_vals = list(slot_delimiter_ids) if slot_delimiter_ids else [-1] * num_slots
+        if len(delim_vals) < num_slots:
+            delim_vals = delim_vals + [-1] * (num_slots - len(delim_vals))
+        self.register_buffer(
+            "slot_delimiter_ids",
+            torch.tensor(delim_vals[:num_slots], dtype=torch.long),
+            persistent=True,
+        )
+
+        self.gate_fc1 = nn.Linear(num_slots * hidden_dim + num_slots, self.gate_hidden_dim)
+        self.gate_fc2 = nn.Linear(self.gate_hidden_dim, num_slots)
+        self.out_norm = nn.LayerNorm(hidden_dim)
+
+    def compute_slot_masks(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Map each token position to its preceding explicit [SLOT_k] delimiter via vectorized cummax.
+
+        Returns:
+            slot_masks:   [B, K, L] float32 (1.0 on content tokens of slot k, 0.0 on delimiters & PAD)
+            slot_exists:  [B, K]    float32 (1.0 iff slot k has >=1 content token)
+            has_any_slot: [B]       bool    (True iff sample contains >=1 valid slot with content)
+        """
+        B, L = input_ids.shape
+        K = self.num_slots
+        device = input_ids.device
+        valid = attention_mask.bool()  # [B, L]
+
+        # Match each position against the K explicit delimiter IDs (ignore -1 sentinel)
+        delims = self.slot_delimiter_ids.to(device)  # [K]
+        valid_delims = delims >= 0  # [K]
+        # is_delim_k: [B, K, L]
+        is_delim_k = (input_ids.unsqueeze(1) == delims.view(1, K, 1)) & valid.unsqueeze(1) & valid_delims.view(1, K, 1)
+        is_any_delim = is_delim_k.any(dim=1)  # [B, L]
+
+        # Assign slot number 1..K at delimiter positions, 0 elsewhere
+        slot_at_pos = (is_delim_k.long() * torch.arange(1, K + 1, device=device).view(1, K, 1)).sum(dim=1)  # [B, L]
+
+        # Vectorized forward-fill via cummax of 1-based positions where a delimiter occurred
+        pos_1based = torch.arange(1, L + 1, device=device).unsqueeze(0).expand(B, L)
+        delim_pos = torch.where(is_any_delim, pos_1based, torch.zeros_like(pos_1based))
+        last_delim_pos, _ = torch.cummax(delim_pos, dim=1)  # [B, L], 0 before first delimiter
+
+        gather_idx = (last_delim_pos - 1).clamp(min=0)
+        filled_slot = torch.gather(slot_at_pos, dim=1, index=gather_idx)
+        # Zero out tokens before first delimiter, delimiters themselves, and PAD tokens
+        content_slot = torch.where(
+            (last_delim_pos > 0) & (~is_any_delim) & valid,
+            filled_slot,
+            torch.zeros_like(filled_slot),
+        )  # [B, L] in {0..K}
+
+        slot_ids_grid = torch.arange(1, K + 1, device=device).view(1, K, 1)
+        slot_masks = (content_slot.unsqueeze(1) == slot_ids_grid).float()  # [B, K, L]
+        slot_exists = (slot_masks.sum(dim=-1) > 0).float()  # [B, K]
+        has_any_slot = slot_exists.sum(dim=-1) > 0  # [B]
+        return slot_masks, slot_exists, has_any_slot
+
+    def forward(
+        self,
+        hidden_states: torch.Tensor,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        return_weights: bool = False,
+    ):
+        """Apply role-gated slot pooling; auto-fallback to masked mean pooling on slot-less rows."""
+        B, L, H = hidden_states.shape
+        K = self.num_slots
+
+        # Standard masked mean pooling (used as zero-breakage fallback for Flat-BPE / legacy inputs)
+        mask_exp = attention_mask.unsqueeze(-1).float()
+        mean_fallback = (hidden_states * mask_exp).sum(dim=1) / mask_exp.sum(dim=1).clamp(min=1.0)
+
+        slot_masks, slot_exists, has_any_slot = self.compute_slot_masks(input_ids, attention_mask)
+
+        if not has_any_slot.any():
+            if return_weights:
+                return mean_fallback, torch.zeros((B, K), device=hidden_states.device, dtype=hidden_states.dtype)
+            return mean_fallback
+
+        # Per-slot mean embeddings: [B, K, H]
+        slot_counts = slot_masks.sum(dim=-1, keepdim=True).clamp(min=1.0)  # [B, K, 1]
+        slot_embs = torch.bmm(slot_masks, hidden_states) / slot_counts  # [B, K, H]
+        slot_embs = slot_embs * slot_exists.unsqueeze(-1)
+
+        # Bottleneck role gating: [B, K*H + K] -> [B, g] -> [B, K]
+        gate_in = torch.cat([slot_embs.reshape(B, K * H), slot_exists], dim=-1)
+        u = torch.tanh(self.gate_fc1(gate_in))
+        logits = self.gate_fc2(u)  # [B, K]
+        # Masked softmax strictly over existing slots
+        logits_masked = logits.masked_fill(slot_exists <= 0, -1e9)
+        alpha = F.softmax(logits_masked, dim=-1) * slot_exists
+        alpha = alpha / alpha.sum(dim=-1, keepdim=True).clamp(min=self.eps)
+
+        gated_out = self.out_norm((slot_embs * alpha.unsqueeze(-1)).sum(dim=1))  # [B, H]
+
+        # Blend: rows with >=1 slot get gated_out; rows with 0 slots fall back to mean_fallback
+        out = torch.where(has_any_slot.unsqueeze(-1), gated_out, mean_fallback)
+        if return_weights:
+            alpha_clean = torch.where(has_any_slot.unsqueeze(-1), alpha, torch.zeros_like(alpha))
+            return out, alpha_clean
+        return out
+
+
+class ProvenanceGNNDistill(nn.Module):
+    """T5 encoder-only model for GNN neighborhood distillation & COMPASS pretraining.
+
+    Unifies all 5 pooling call paths (student forward, pretrain EMA teacher,
+    continue-pretrain EMA teacher, kNN evaluation, and downstream feat_inference)
+    through ``pool_embeddings(input_ids, attention_mask)``.
+    """
+
+    def __init__(
+        self,
+        config: T5Config,
+        gnn_hidden_dim: int,
+        pooling_mode: str = "mean",
+        slot_delimiter_ids: Optional[List[int]] = None,
+        gate_hidden_dim: int = 0,
+    ):
         super().__init__()
         self.config = config
+        self.pooling_mode = pooling_mode
         self.encoder = T5EncoderModel(config)
         self.projection = DistillProjection(config.d_model, gnn_hidden_dim)
+        self.role_pooler: Optional[RoleGatedSlotPooling] = None
+        if pooling_mode == "role_gated":
+            self.role_pooler = RoleGatedSlotPooling(
+                hidden_dim=config.d_model,
+                num_slots=5,
+                slot_delimiter_ids=slot_delimiter_ids,
+                gate_hidden_dim=gate_hidden_dim,
+            )
 
     @property
     def device(self):
         return next(self.parameters()).device
+
+    def _pool_hidden(
+        self,
+        hidden_states: torch.Tensor,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        return_slot_weights: bool = False,
+    ):
+        if self.role_pooler is not None:
+            return self.role_pooler(
+                hidden_states, input_ids, attention_mask, return_weights=return_slot_weights
+            )
+        mask_exp = attention_mask.unsqueeze(-1).float()
+        pooled = (hidden_states * mask_exp).sum(dim=1) / mask_exp.sum(dim=1).clamp(min=1.0)
+        if return_slot_weights:
+            return pooled, torch.zeros((hidden_states.size(0), 5), device=hidden_states.device, dtype=hidden_states.dtype)
+        return pooled
+
+    def pool_embeddings(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        return_slot_weights: bool = False,
+    ):
+        """Canonical representation extraction entry point shared across all 5 train/eval/inference paths."""
+        input_ids = input_ids.to(self.device)
+        attention_mask = attention_mask.to(self.device)
+        enc_out = self.encoder(input_ids=input_ids, attention_mask=attention_mask)
+        hidden_states = enc_out.last_hidden_state
+        return self._pool_hidden(
+            hidden_states, input_ids, attention_mask, return_slot_weights=return_slot_weights
+        )
 
     def modified_fwd(
         self,
@@ -86,13 +261,9 @@ class ProvenanceGNNDistill(nn.Module):
     ):
         """Interface matching ProvenanceBERT's modified_fwd.
 
-        For GNN distillation:
-          - skip_cls=True: return encoder hidden states [B, L_enc, H]
-            (used for embedding extraction at inference).
-          - skip_cls=False: return mean-pooled encoder output projected
-            to GNN space [B, gnn_hidden_dim]. The labels argument is
-            unused (kept for interface compatibility); the actual loss
-            is computed externally by comparing with GNN targets.
+        - ``skip_cls=True``: returns raw encoder hidden states ``[B, L_enc, H]``.
+        - ``skip_cls=False``: runs unified pooling and projects to GNN space,
+          returning ``Output(projected=[B, gnn_hidden_dim], pooled=[B, H], hidden_states=[B, L, H])``.
         """
         input_ids = input_ids.to(self.device)
         attention_mask = attention_mask.to(self.device)
@@ -106,15 +277,11 @@ class ProvenanceGNNDistill(nn.Module):
         if skip_cls:
             return hidden_states
 
-        # Mean-pool over non-padding tokens
-        mask_exp = attention_mask.unsqueeze(-1).float()
-        pooled = (hidden_states * mask_exp).sum(dim=1) / mask_exp.sum(dim=1).clamp(min=1)
-
-        # Project to GNN embedding space
+        pooled = self._pool_hidden(hidden_states, input_ids, attention_mask, return_slot_weights=False)
         projected = self.projection(pooled)  # [B, gnn_hidden_dim]
 
-        Output = namedtuple("Output", ["projected", "hidden_states"])
-        return Output(projected=projected, hidden_states=hidden_states)
+        Output = namedtuple("Output", ["projected", "pooled", "hidden_states"])
+        return Output(projected=projected, pooled=pooled, hidden_states=hidden_states)
 
     @torch.no_grad()
     def mean_pool(
@@ -122,13 +289,8 @@ class ProvenanceGNNDistill(nn.Module):
         input_ids: torch.Tensor,
         attention_mask: torch.Tensor,
     ) -> torch.Tensor:
-        """Mean-pool encoder output (no projection). Used by EMA teacher."""
-        input_ids = input_ids.to(self.device)
-        attention_mask = attention_mask.to(self.device)
-        enc_out = self.encoder(input_ids=input_ids, attention_mask=attention_mask)
-        hidden_states = enc_out.last_hidden_state
-        mask_exp = attention_mask.unsqueeze(-1).float()
-        return (hidden_states * mask_exp).sum(dim=1) / mask_exp.sum(dim=1).clamp(min=1)
+        """Unified no-grad pooling wrapper (delegates to ``pool_embeddings`` for EMA/kNN callers)."""
+        return self.pool_embeddings(input_ids, attention_mask)
 
 
 # ── GNN Encoder (with edge features) ─────────────────────────────────────

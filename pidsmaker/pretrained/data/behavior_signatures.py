@@ -19,7 +19,7 @@ this vocabulary, used by model_behavior.py for multi-label BCE training.
 
 import random
 from collections import defaultdict
-from typing import Dict, FrozenSet, List, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
 import torch
 
@@ -156,6 +156,72 @@ def extract_full_signature(
     return frozenset(labels)
 
 
+# A count-preserving behavior signature mapping 4-tuple BehaviorLabel -> occurrence count
+BehaviorCountSignature = Dict[BehaviorLabel, int]
+
+
+def extract_count_signature_from_neighborhood(
+    center_node: str,
+    edges: List[Tuple[str, str, str]],
+    indexid2msg: dict,
+    clean_parsing: bool = False,
+) -> BehaviorCountSignature:
+    """Extract a 4-tuple frequency-preserving behavior signature from 1-hop edges."""
+    counts: BehaviorCountSignature = defaultdict(int)
+    for src, dst, edge_type in edges:
+        direction = _direction_from_edge(center_node, src, dst)
+        neighbor = _neighbor_from_edge(center_node, src, dst)
+        if neighbor not in indexid2msg:
+            continue
+        neighbor_type, neighbor_label = indexid2msg[neighbor]
+        neighbor_class = classify_entity(neighbor_type, neighbor_label, clean_parsing=clean_parsing)
+        counts[(direction, edge_type, neighbor_type, neighbor_class)] += 1
+    return dict(counts)
+
+
+def extract_full_count_signature(
+    center_node: str,
+    sampler,
+    indexid2msg: dict,
+    filter_noisy: bool = False,
+    clean_parsing: bool = False,
+) -> BehaviorCountSignature:
+    """Extract the FULL 4-tuple frequency-preserving behavior signature across all edges of a node."""
+    if filter_noisy:
+        from .edge_filter import _is_noisy_file, _is_noisy_process
+
+    counts: BehaviorCountSignature = defaultdict(int)
+    if center_node in sampler.forward_adj:
+        for edge in sampler.forward_adj[center_node]:
+            neighbor, edge_type = edge[0], edge[1]
+            if neighbor not in indexid2msg:
+                continue
+            neighbor_type, neighbor_label = indexid2msg[neighbor]
+            if filter_noisy:
+                if neighbor_type == "file" and _is_noisy_file(neighbor_label):
+                    continue
+                if neighbor_type == "subject" and _is_noisy_process(neighbor_label):
+                    continue
+            neighbor_class = classify_entity(neighbor_type, neighbor_label, clean_parsing=clean_parsing)
+            counts[("OUT", edge_type, neighbor_type, neighbor_class)] += 1
+
+    if center_node in sampler.backward_adj:
+        for edge in sampler.backward_adj[center_node]:
+            neighbor, edge_type = edge[0], edge[1]
+            if neighbor not in indexid2msg:
+                continue
+            neighbor_type, neighbor_label = indexid2msg[neighbor]
+            if filter_noisy:
+                if neighbor_type == "file" and _is_noisy_file(neighbor_label):
+                    continue
+                if neighbor_type == "subject" and _is_noisy_process(neighbor_label):
+                    continue
+            neighbor_class = classify_entity(neighbor_type, neighbor_label, clean_parsing=clean_parsing)
+            counts[("IN", edge_type, neighbor_type, neighbor_class)] += 1
+
+    return dict(counts)
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # LABEL VOCABULARY
 # ═══════════════════════════════════════════════════════════════════════════
@@ -164,7 +230,8 @@ class BehaviorLabelVocab:
     """Maps behavior labels ↔ integer indices for the multi-label classifier.
 
     The vocabulary is built once from all training signatures and frozen.
-    Each entity's target is a binary vector of size len(vocab).
+    Each entity's target is a binary vector (legacy) or L2-normalized log1p
+    frequency vector (COMPASS) of size len(vocab).
     """
 
     def __init__(self):
@@ -182,6 +249,15 @@ class BehaviorLabelVocab:
         self.label2idx = {label: idx for idx, label in enumerate(sorted_labels)}
         self.idx2label = {idx: label for label, idx in self.label2idx.items()}
 
+    def build_from_count_signatures(self, count_signatures: List[BehaviorCountSignature]):
+        """Build vocabulary from a list of 4-tuple count signature dicts."""
+        all_labels: Set[BehaviorLabel] = set()
+        for sig in count_signatures:
+            all_labels.update(sig.keys())
+        sorted_labels = sorted(all_labels)
+        self.label2idx = {label: idx for idx, label in enumerate(sorted_labels)}
+        self.idx2label = {idx: label for label, idx in self.label2idx.items()}
+
     @property
     def size(self) -> int:
         return len(self.label2idx)
@@ -192,6 +268,18 @@ class BehaviorLabelVocab:
         for label in signature:
             if label in self.label2idx:
                 vec[self.label2idx[label]] = 1.0
+        return vec
+
+    def count_signature_to_log_vector(self, count_sig: BehaviorCountSignature) -> torch.Tensor:
+        """Convert a 4-tuple count signature to an L2-normalized log(1 + count) float32 vector."""
+        vec = torch.zeros(self.size, dtype=torch.float32)
+        for label, cnt in count_sig.items():
+            idx = self.label2idx.get(label)
+            if idx is not None and cnt > 0:
+                vec[idx] = float(torch.log1p(torch.tensor(float(cnt))))
+        norm = vec.norm(p=2).item()
+        if norm > 1e-8:
+            vec = vec / norm
         return vec
 
     def signature_to_indices(self, signature: BehaviorSignature) -> List[int]:
@@ -341,6 +429,120 @@ def build_behavior_dataset(
     vocab.build_from_signatures(final_signatures)
 
     return final_signatures, final_entities, vocab
+
+
+def build_instance_behavior_dataset(
+    sampler_pairs: list,
+    combined_indexid2msg: dict,
+    filter_noisy: bool = False,
+    min_signature_size: int = 2,
+    clean_parsing: bool = True,
+    merge_cos_thresh: float = 0.95,
+    max_clusters_per_token_sig: int = 8,
+    tokenizer=None,
+):
+    """Build an instance-level log-frequency behavior dataset with O(N * K) online greedy centroid dedup.
+
+    Preserves 4-tuple BehaviorLabel keys ``(direction, event_type, neighbor_node_type, neighbor_class)``
+    and retains distinct behavioral clusters for entities sharing the same text/token signature while
+    capping per-signature clusters at ``K = max_clusters_per_token_sig`` to prevent O(N^2) blowups
+    on high-frequency hubs.
+
+    Returns:
+        instances: list of dicts with keys
+            ``node_id``, ``sampler_idx``, ``ntype``, ``nlabel``, ``core_role``,
+            ``log_sig_vec``, ``cluster_size``, ``members`` (list of (node_id, sampler_idx)).
+        vocab: BehaviorLabelVocab built from all 4-tuple count signatures.
+    """
+    if filter_noisy:
+        from .edge_filter import _is_noisy_file, _is_noisy_process
+
+    raw_records = []
+    all_count_sigs: List[BehaviorCountSignature] = []
+
+    for sidx, (sampler, ds_indexid2msg) in enumerate(sampler_pairs):
+        for node in sampler.nodes:
+            if node not in ds_indexid2msg:
+                continue
+            ntype, nlabel = ds_indexid2msg[node]
+            if filter_noisy:
+                if ntype == "file" and _is_noisy_file(nlabel):
+                    continue
+                if ntype == "subject" and _is_noisy_process(nlabel):
+                    continue
+            count_sig = extract_full_count_signature(
+                node, sampler, ds_indexid2msg,
+                filter_noisy=filter_noisy, clean_parsing=clean_parsing,
+            )
+            if len(count_sig) < min_signature_size:
+                continue
+            raw_records.append((node, sidx, ntype, nlabel, count_sig))
+            all_count_sigs.append(count_sig)
+
+    vocab = BehaviorLabelVocab()
+    vocab.build_from_count_signatures(all_count_sigs)
+
+    # Online greedy centroid clustering per token_sig bucket: strictly O(N * K)
+    K = max(1, int(max_clusters_per_token_sig))
+    buckets: Dict[Any, List[Dict[str, Any]]] = defaultdict(list)
+    tok_cache: Dict[Tuple[str, str], Tuple[int, ...]] = {}
+
+    for node, sidx, ntype, nlabel, count_sig in raw_records:
+        label_key = (ntype, nlabel)
+        if tokenizer is not None:
+            if label_key not in tok_cache:
+                tok_cache[label_key] = tuple(tokenizer.tokenize_node(ntype, nlabel))
+            bucket_key = tok_cache[label_key]
+        else:
+            bucket_key = label_key
+
+        vec = vocab.count_signature_to_log_vector(count_sig)
+        clusters = buckets[bucket_key]
+
+        best_idx = -1
+        best_cos = -2.0
+        for ci, cl in enumerate(clusters):
+            cos = float(torch.dot(vec, cl["centroid"]).item())
+            if cos > best_cos:
+                best_cos = cos
+                best_idx = ci
+
+        if best_idx >= 0 and (best_cos > merge_cos_thresh or len(clusters) >= K):
+            cl = clusters[best_idx]
+            cl["sum_vec"] = cl["sum_vec"] + vec
+            cl["cluster_size"] += 1
+            norm = cl["sum_vec"].norm(p=2).item()
+            cl["centroid"] = cl["sum_vec"] / norm if norm > 1e-8 else cl["sum_vec"]
+            cl["members"].append((node, sidx))
+        else:
+            core_role = classify_entity(ntype, nlabel, clean_parsing=clean_parsing)
+            clusters.append({
+                "node_id": node,
+                "sampler_idx": sidx,
+                "ntype": ntype,
+                "nlabel": nlabel,
+                "core_role": core_role,
+                "centroid": vec,
+                "sum_vec": vec.clone(),
+                "cluster_size": 1,
+                "members": [(node, sidx)],
+            })
+
+    instances = []
+    for clusters in buckets.values():
+        for cl in clusters:
+            instances.append({
+                "node_id": cl["node_id"],
+                "sampler_idx": cl["sampler_idx"],
+                "ntype": cl["ntype"],
+                "nlabel": cl["nlabel"],
+                "core_role": cl["core_role"],
+                "log_sig_vec": cl["centroid"],
+                "cluster_size": cl["cluster_size"],
+                "members": cl["members"],
+            })
+
+    return instances, vocab
 
 
 def dump_entity_classifications(

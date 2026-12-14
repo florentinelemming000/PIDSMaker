@@ -142,15 +142,17 @@ def _embed_labels(bert, tokenizer, keys, hidden_size, device, batch_size=512):
             attention_mask[i, :L] = True
 
         with torch.no_grad():
-            hidden = bert.modified_fwd(
-                input_ids.to(device),
-                attention_mask.to(device),
-                labels=torch.full_like(input_ids, -100).to(device),
-                skip_cls=True,
-            )
-
-        mask_f = attention_mask.to(device).unsqueeze(-1).float()
-        pooled = (hidden * mask_f).sum(dim=1) / mask_f.sum(dim=1).clamp(min=1)
+            if hasattr(bert, "pool_embeddings"):
+                pooled = bert.pool_embeddings(input_ids.to(device), attention_mask.to(device))
+            else:
+                hidden = bert.modified_fwd(
+                    input_ids.to(device),
+                    attention_mask.to(device),
+                    labels=torch.full_like(input_ids, -100).to(device),
+                    skip_cls=True,
+                )
+                mask_f = attention_mask.to(device).unsqueeze(-1).float()
+                pooled = (hidden * mask_f).sum(dim=1) / mask_f.sum(dim=1).clamp(min=1)
         pooled_np = pooled.cpu().numpy()
 
         for i, key in enumerate(batch_keys_valid):
@@ -588,7 +590,7 @@ def _continue_pretrain_gnn_distill(cfg, model, tokenizer, pretrain_cfg, inferenc
                 ema_attn_mask[i, :L] = True
 
             with _torch.no_grad():
-                ema_embeddings = ema_teacher.mean_pool(ema_input_ids, ema_attn_mask)
+                ema_embeddings = ema_teacher.pool_embeddings(ema_input_ids, ema_attn_mask)
             node_emb_idx = [label_to_uidx[lbl] for lbl in node_labels]
             node_embeddings = ema_embeddings[_torch.tensor(node_emb_idx, dtype=_torch.long)]
 
@@ -728,6 +730,17 @@ def _continue_pretrain_spider(cfg, model, tokenizer, pretrain_cfg, inference_cfg
     gc_teacher_loss = getattr(gc_cfg, 'teacher_loss', 'contrastive')
     gc_teacher_data = getattr(gc_cfg, 'teacher_data', 'signature,gnn_emb')
     gc_student_only_mode = getattr(gc_cfg, 'student_only_mode', 'none')
+    gc_behavior_sig_mode = getattr(gc_cfg, 'behavior_sig_mode', 'binary_merged')
+    gc_tau_beh = float(getattr(gc_cfg, 'soft_supcon_tau_beh', 0.25))
+    gc_enforce_pure_gnn = bool(getattr(gc_cfg, 'enforce_pure_gnn_teacher', False))
+    from pidsmaker.pretrained.models.spider import (
+        soft_behavior_supcon_loss, validate_teacher_shortcut_guard,
+    )
+    validate_teacher_shortcut_guard(
+        teacher_data=gc_teacher_data,
+        behavior_sig_mode=gc_behavior_sig_mode,
+        enforce_pure_gnn_teacher=gc_enforce_pure_gnn,
+    )
     use_teacher = gc_student_only_mode == "none"
 
     log("Continue-pretraining (spider) on target dataset ...")
@@ -1001,7 +1014,7 @@ def _continue_pretrain_spider(cfg, model, tokenizer, pretrain_cfg, inference_cfg
 
                     ema_teacher.eval()
                     with _torch.no_grad():
-                        ema_embeddings = ema_teacher.mean_pool(ema_input_ids, ema_attn_mask)
+                        ema_embeddings = ema_teacher.pool_embeddings(ema_input_ids, ema_attn_mask)
                     for i, lbl in enumerate(all_labels_to_encode):
                         ema_cache[lbl] = ema_embeddings[i]
 
@@ -1029,11 +1042,16 @@ def _continue_pretrain_spider(cfg, model, tokenizer, pretrain_cfg, inference_cfg
                     signature_vectors=sig_vecs,
                 )
 
-                # L_teacher: SupCon or BCE
+                # L_teacher: Beh-SoftSupCon (COMPASS) or legacy SupCon / BCE
                 if gc_teacher_loss == "bce":
                     import torch.nn.functional as _F
                     cls_logits = teacher_cls_head(teacher_proj)
                     supcon_loss = _F.cross_entropy(cls_logits, valid_class_ids)
+                elif gc_behavior_sig_mode == "instance_log_freq":
+                    supcon_loss = soft_behavior_supcon_loss(
+                        teacher_proj, valid_class_ids, sig_vecs,
+                        temperature=gc_temperature, tau_beh=gc_tau_beh,
+                    )
                 else:
                     supcon_loss = supervised_contrastive_loss(
                         teacher_proj, valid_class_ids, temperature=gc_temperature,
@@ -1531,7 +1549,27 @@ def main(cfg):
         from pidsmaker.pretrained.models.spider import ProvenanceGNNCluster, get_spider_encoder_config
         bert_config = get_spider_encoder_config(tokenizer.vocab_size, model_size, tokenizer.max_seq_len)
         gnn_hidden_dim = pretrain_cfg.spider.hidden_dim
-        bert = ProvenanceGNNCluster(bert_config, gnn_hidden_dim)
+        sp_pooling_mode = getattr(pretrain_cfg.spider, "pooling_mode", "mean")
+        sp_gate_dim = int(getattr(pretrain_cfg.spider, "gate_hidden_dim", 0))
+        pt_peek_path = os.path.join(pretrain_dir, f"pretrain_{model_size}_best.pt")
+        if not os.path.exists(pt_peek_path):
+            pt_peek_path = os.path.join(pretrain_dir, f"pretrain_{model_size}.pt")
+        if os.path.exists(pt_peek_path):
+            sd_peek = torch.load(pt_peek_path, weights_only=True, map_location="cpu")
+            if any(k.startswith("role_pooler.") for k in sd_peek.keys()):
+                sp_pooling_mode = "role_gated"
+                if "role_pooler.gate_fc1.weight" in sd_peek:
+                    sp_gate_dim = int(sd_peek["role_pooler.gate_fc1.weight"].shape[0])
+            else:
+                sp_pooling_mode = "mean"
+            del sd_peek
+        bert = ProvenanceGNNCluster(
+            bert_config,
+            gnn_hidden_dim,
+            pooling_mode=sp_pooling_mode,
+            slot_delimiter_ids=getattr(tokenizer, "slot_delimiter_ids", None),
+            gate_hidden_dim=sp_gate_dim,
+        )
     elif model_type == "behavior_cluster":
         from pidsmaker.pretrained.models.behavior import ProvenanceBehaviorModel, get_behavior_encoder_config
         from pidsmaker.pretrained.data.behavior_signatures import BehaviorLabelVocab
@@ -1693,6 +1731,9 @@ def main(cfg):
                     attention_mask.to(device),
                 )
                 pooled_np = out.projection.cpu().numpy()  # [B, proj_dim], already L2-normalized
+            elif hasattr(bert, "pool_embeddings"):
+                pooled = bert.pool_embeddings(input_ids.to(device), attention_mask.to(device))
+                pooled_np = pooled.cpu().numpy()
             else:
                 # Use raw encoder hidden states → mean pool
                 hidden = bert.modified_fwd(

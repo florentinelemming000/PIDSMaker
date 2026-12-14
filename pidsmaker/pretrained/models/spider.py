@@ -202,3 +202,138 @@ def supervised_contrastive_loss(
     loss_per_anchor = -(cos_sim_masked.masked_fill(~positive_mask, 0.0).sum(dim=1) / n_positives - log_denom)
 
     return loss_per_anchor[has_positives].mean()
+
+
+def validate_teacher_shortcut_guard(
+    teacher_data: str,
+    behavior_sig_mode: str = "binary_merged",
+    enforce_pure_gnn_teacher: bool = False,
+) -> None:
+    """Physically block the Input-Target shortcut when Beh-SoftSupCon supervises the teacher."""
+    if enforce_pure_gnn_teacher and behavior_sig_mode == "instance_log_freq" and "signature" in teacher_data:
+        raise ValueError(
+            "Input-Target shortcut detected: teacher_data must be 'gnn_emb' (without 'signature') "
+            "when using instance_log_freq Beh-SoftSupCon supervision."
+        )
+
+
+def soft_behavior_supcon_loss(
+    projections: torch.Tensor,
+    class_labels: torch.Tensor,
+    log_sig_vecs: torch.Tensor,
+    temperature: float = 0.07,
+    tau_beh: float = 0.25,
+) -> torch.Tensor:
+    """Input-target decoupled Beh-SoftSupCon loss.
+
+    Computes continuous soft positive affinity strictly from external L2-normalized
+    instance log-frequency behavior vectors ``log_sig_vecs``:
+        W_ij^+ = I[c_i == c_j] * clamp(dot(v_i, v_j) - tau_beh, min=0.0)   (i != j)
+    Returns 0.0 safely when no valid positive pairs exist in the batch.
+    """
+    B = projections.size(0)
+    if B <= 1:
+        return projections.sum() * 0.0
+
+    proj_norm = F.normalize(projections, p=2, dim=-1)
+    sig_norm = F.normalize(log_sig_vecs.float(), p=2, dim=-1)
+
+    mask_self = torch.eye(B, dtype=torch.bool, device=projections.device)
+    same_class = (class_labels.unsqueeze(0) == class_labels.unsqueeze(1)) & ~mask_self
+    beh_sim = torch.mm(sig_norm, sig_norm.t())
+    weights = torch.where(
+        same_class,
+        (beh_sim - tau_beh).clamp(min=0.0),
+        torch.zeros_like(beh_sim),
+    )
+
+    weight_sum = weights.sum(dim=1)
+    has_positives = weight_sum > 1e-8
+    if not has_positives.any():
+        return projections.sum() * 0.0
+
+    logits = torch.mm(proj_norm, proj_norm.t()) / temperature
+    logits_masked = logits.masked_fill(mask_self, float("-inf"))
+    log_denom = torch.logsumexp(logits_masked, dim=1)  # [B]
+
+    weighted_pos = (weights * logits_masked.masked_fill(mask_self, 0.0)).sum(dim=1) / weight_sum.clamp(min=1e-8)
+    loss_per_anchor = -(weighted_pos - log_denom)
+    return loss_per_anchor[has_positives].mean()
+
+
+def directed_slot_sensitivity_loss(
+    z_orig: torch.Tensor,
+    z_edit: torch.Tensor,
+    class_labels: torch.Tensor,
+    margin_edit: float = 0.35,
+    margin_proto: float = 0.50,
+    proto_gamma: float = 0.5,
+) -> torch.Tensor:
+    """Directed unbiased slot-sensitivity loss (prevents prefix dilution & foreign-cluster collision).
+
+    1) Displacement floor: relu(margin_edit - ||z_orig - z_edit||_2)
+    2) Foreign CORE_ROLE prototype repulsion: proto_gamma * max_{c' != c_i} relu(dot(z_edit, mu_{c'}) - margin_proto)
+    """
+    B = z_orig.size(0)
+    if B == 0:
+        return z_edit.sum() * 0.0
+
+    zo = F.normalize(z_orig.detach(), p=2, dim=-1)
+    ze = F.normalize(z_edit, p=2, dim=-1)
+
+    dist = torch.norm(zo - ze, p=2, dim=-1)  # [B]
+    disp_loss = F.relu(margin_edit - dist)  # [B]
+
+    # Compute in-batch detached CORE_ROLE prototypes
+    unique_cls = torch.unique(class_labels)
+    if unique_cls.numel() <= 1 or proto_gamma <= 0.0:
+        return disp_loss.mean()
+
+    protos = []
+    proto_cls = []
+    for c in unique_cls:
+        mask_c = class_labels == c
+        mu_c = F.normalize(zo[mask_c].mean(dim=0, keepdim=True), p=2, dim=-1)
+        protos.append(mu_c)
+        proto_cls.append(c)
+    proto_mat = torch.cat(protos, dim=0)  # [C, H]
+    proto_ids = torch.stack(proto_cls)  # [C]
+
+    # Cosine similarity to all foreign prototypes
+    sim_to_protos = torch.mm(ze, proto_mat.t())  # [B, C]
+    is_same_proto = class_labels.unsqueeze(1) == proto_ids.unsqueeze(0)  # [B, C]
+    foreign_sim = sim_to_protos.masked_fill(is_same_proto, -2.0)
+    max_foreign_sim, _ = foreign_sim.max(dim=1)  # [B]
+    proto_loss = proto_gamma * F.relu(max_foreign_sim - margin_proto)
+
+    return (disp_loss + proto_loss).mean()
+
+
+def out_of_rule_equiv_loss(
+    z_orig: torch.Tensor,
+    z_syn: torch.Tensor,
+    valid_mask: torch.Tensor,
+) -> torch.Tensor:
+    """Invariance loss applied strictly to out-of-rule paraphrases with distinct token IDs."""
+    mask = valid_mask.bool()
+    if not mask.any():
+        return (z_orig.sum() + z_syn.sum()) * 0.0
+    zo = F.normalize(z_orig[mask], p=2, dim=-1)
+    zs = F.normalize(z_syn[mask], p=2, dim=-1)
+    return ((zo - zs) ** 2).sum(dim=-1).mean()
+
+
+@torch.no_grad()
+def compute_effective_rank(embeddings: torch.Tensor, eps: float = 1e-12) -> float:
+    """Roy & Vetterli (2007) singular-value entropy effective rank for collapse monitoring."""
+    if embeddings.ndim != 2 or embeddings.size(0) < 2:
+        return 1.0
+    x = embeddings.detach().float()
+    x = x - x.mean(dim=0, keepdim=True)
+    s = torch.linalg.svdvals(x)
+    s_sum = s.sum().item()
+    if s_sum <= eps:
+        return 1.0
+    p = (s / s_sum).clamp(min=eps)
+    entropy = -(p * torch.log(p)).sum().item()
+    return float(torch.exp(torch.tensor(entropy)).item())
