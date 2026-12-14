@@ -1,5 +1,6 @@
 """OCR-APT anomalous-subgraph triage (arXiv:2510.15188, Sec 5.2, Algorithm 1)."""
 
+import json
 import math
 import os
 from collections import defaultdict
@@ -88,6 +89,41 @@ def _train_reference_range_by_type(cfg, best_epoch, node_to_type):
     return {t: (min(v), max(v)) for t, v in by_type.items()}
 
 
+def add_timed_subgraph_edge(subgraph_obj, u, v, attr):
+    """Add an edge to the OCR-APT subgraph preserving build_default_graphs 'time' & 'event_uuid'."""
+    subgraph_obj.add_edge(
+        int(u),
+        int(v),
+        action=attr.get("label", attr.get("action", "NA")),
+        time=attr.get("time", None),
+        event_uuid=attr.get("event_uuid", None),
+    )
+
+
+def serialize_timed_subgraphs(subgraphs):
+    """Serialize a list of NetworkX MultiDiGraph subgraphs with edges sorted ascending by time."""
+    out = []
+    for idx_sg, sg in enumerate(subgraphs):
+        edges = []
+        for u, v, key, attr in sg.edges(keys=True, data=True):
+            t_val = attr.get("time", None)
+            edges.append({
+                "u": int(u),
+                "v": int(v),
+                "key": int(key) if isinstance(key, (int, np.integer)) else str(key),
+                "action": str(attr.get("action", attr.get("label", "NA"))),
+                "time": int(t_val) if t_val is not None else None,
+                "event_uuid": attr.get("event_uuid", None),
+            })
+        edges.sort(key=lambda e: (e["time"] is None, e["time"] if e["time"] is not None else 0, e["u"], e["v"]))
+        out.append({
+            "subgraph_id": idx_sg,
+            "nodes": sorted(int(n) for n in sg.nodes()),
+            "edges": edges,
+        })
+    return out
+
+
 def main(cfg):
     o = cfg.triage.ocrapt
     max_edges = o.max_edges
@@ -132,7 +168,7 @@ def main(cfg):
                 all_nodes.add(u); all_nodes.add(v)
                 rows.append(u); cols.append(v)
                 if is_test and u in testing and v in testing and (u in anomalies or v in anomalies):
-                    subgraph_obj.add_edge(u, v, action=attr.get("label", "NA"))
+                    add_timed_subgraph_edge(subgraph_obj, u, v, attr)
     subgraph_obj.add_nodes_from(anomalies)
     del graphs_by_split
     log(f"  subgraph_obj: {subgraph_obj.number_of_nodes()} nodes, "
@@ -257,6 +293,14 @@ def main(cfg):
         mp |= set(sg.nodes())
     mp &= testing
     log(f"  kept {len(kept)}/{len(subgraphs)} severe subgraphs, predicted-malicious={len(mp)}")
+
+    # Persist time-sorted anomalous subgraphs for CiteProv downstream consumption
+    tracing_dir = getattr(cfg.triage, "_tracing_dir", None)
+    if tracing_dir:
+        os.makedirs(tracing_dir, exist_ok=True)
+        timed_out = os.path.join(tracing_dir, "anomalous_subgraphs_timed.json")
+        with open(timed_out, "w", encoding="utf-8") as fh:
+            json.dump(serialize_timed_subgraphs(kept), fh, indent=2)
 
     # 2-hop-relaxed node metric
     from pidsmaker.detection.evaluation_methods.evaluation_utils import two_hop_relaxed_metrics

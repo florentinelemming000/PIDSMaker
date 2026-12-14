@@ -142,15 +142,17 @@ def _embed_labels(bert, tokenizer, keys, hidden_size, device, batch_size=512):
             attention_mask[i, :L] = True
 
         with torch.no_grad():
-            hidden = bert.modified_fwd(
-                input_ids.to(device),
-                attention_mask.to(device),
-                labels=torch.full_like(input_ids, -100).to(device),
-                skip_cls=True,
-            )
-
-        mask_f = attention_mask.to(device).unsqueeze(-1).float()
-        pooled = (hidden * mask_f).sum(dim=1) / mask_f.sum(dim=1).clamp(min=1)
+            if hasattr(bert, "pool_embeddings"):
+                pooled = bert.pool_embeddings(input_ids.to(device), attention_mask.to(device))
+            else:
+                hidden = bert.modified_fwd(
+                    input_ids.to(device),
+                    attention_mask.to(device),
+                    labels=torch.full_like(input_ids, -100).to(device),
+                    skip_cls=True,
+                )
+                mask_f = attention_mask.to(device).unsqueeze(-1).float()
+                pooled = (hidden * mask_f).sum(dim=1) / mask_f.sum(dim=1).clamp(min=1)
         pooled_np = pooled.cpu().numpy()
 
         for i, key in enumerate(batch_keys_valid):
@@ -163,27 +165,169 @@ def _embed_labels(bert, tokenizer, keys, hidden_size, device, batch_size=512):
     return result
 
 
+_BENIGN_PADDING_FLAGS_WIN = (
+    "-NoLogo",
+    "-InputFormat", "Text",
+    "-OutputFormat", "Text",
+    "-ExecutionPolicy", "Default",
+    "-Verbose",
+    "-ErrorAction", "Continue",
+    "-WarningAction", "Continue",
+    "-InformationAction", "SilentlyContinue",
+    "-ProgressAction", "SilentlyContinue",
+    "-Sta",
+    "-Version", "5.1",
+    "-NonInteractive",
+    "-Debug",
+    "-Confirm:$false",
+    "-WhatIf:$false",
+    "-OutVariable", "ov0",
+    "-PipelineVariable", "pv0",
+    "-ErrorVariable", "ev0",
+    "-WarningVariable", "wv0",
+)
+
+_BENIGN_PADDING_FLAGS_UNIX = (
+    "--verbose",
+    "--no-color",
+    "--quiet=0",
+    "--format=plain",
+    "--locale=C",
+    "--threads=1",
+    "--timeout=30",
+    "--retries=1",
+    "--buffer=4096",
+    "--encoding=utf-8",
+    "--strict=0",
+    "--compat=posix",
+    "--check=0",
+    "--dry-run=0",
+    "--log-level=info",
+    "--max-depth=1",
+    "--follow=0",
+    "--preserve=none",
+    "--sync=0",
+    "--batch=1",
+)
+
+_V3_ALIAS_MAP = (
+    ("-enc", "-EnCoDeDcOmMaNd"),
+    ("-e", "-EnCoDeDcOmMaNd"),
+    ("-nop", "-NoPrOfIlE"),
+    ("-w", "-WiNdOwStYlE"),
+    ("-ep", "-ExEcUtIoNpOlIcY"),
+    ("-exec", "-ExEcUtIoNpOlIcY"),
+    ("-noni", "-NoNiNtErAcTiVe"),
+)
+
+
+def transform_adversarial_label(
+    label_str: str,
+    attack_mode: str = "v1a_rename",
+    target_basename: str = "",
+    padding_flags_count: int = 0,
+    sys_lotl_host_binary: str = "powershell.exe",
+) -> str:
+    """Apply V1-a / V1-b / V2 / V3 adversarial evasion transforms to an entity label.
+
+    Modes:
+      - ``v1a_rename``: same-directory basename rename (preserves directory prefix).
+      - ``v1b_sys_lotl``: rewrites executable path into an immutable OS system
+        directory (``C:\\Windows\\System32\\<host>`` or ``/usr/bin/<host>``) so
+        ``R2 == OS_IMMUTABLE_SYS`` while preserving all malicious command arguments.
+      - ``v2_padding``: injects exact ``padding_flags_count`` benign redundant flags
+        between executable and payload without dropping the payload.
+      - ``v3_alias_obfusc``: replaces short flags with mixed-case long aliases
+        (e.g. ``-enc`` -> ``-EnCoDeDcOmMaNd``) and adds benign quoting.
+    """
+    from pidsmaker.pretrained.data.canonical_tokens import (
+        sanitize_raw_label,
+        split_os_command_tokens,
+    )
+
+    raw = (label_str or "").strip()
+    if not raw:
+        return raw
+
+    mode = (attack_mode or "v1a_rename").strip().lower()
+
+    if mode == "v1a_rename":
+        if not target_basename:
+            return raw
+        sep = "\\" if ("\\" in raw and "/" not in raw) else "/"
+        if sep in raw:
+            prefix, _ = raw.rsplit(sep, 1)
+            return f"{prefix}{sep}{target_basename}"
+        return target_basename
+
+    cleaned = sanitize_raw_label(raw)
+    tokens = split_os_command_tokens(cleaned)
+    if not tokens:
+        return raw
+
+    # Strip leading DARPA "None" prefix if present
+    if len(tokens) >= 2 and tokens[0].lower() == "none":
+        tokens = tokens[1:]
+
+    head = tokens[0]
+    args = tokens[1:]
+    is_windows = (
+        "\\" in head
+        or (len(head) >= 2 and head[1] == ":")
+        or head.lower().endswith(".exe")
+        or (sys_lotl_host_binary or "").lower().endswith(".exe")
+    )
+
+    if mode == "v1b_sys_lotl":
+        host = (sys_lotl_host_binary or ("powershell.exe" if is_windows else "sh")).strip()
+        if is_windows:
+            new_head = f"C:\\Windows\\System32\\{host}"
+        else:
+            new_head = f"/usr/bin/{host}"
+        return " ".join([new_head] + args)
+
+    if mode == "v2_padding":
+        k = max(0, int(padding_flags_count or 0))
+        if k == 0:
+            return raw
+        pool = _BENIGN_PADDING_FLAGS_WIN if is_windows else _BENIGN_PADDING_FLAGS_UNIX
+        pad_tokens = [pool[i % len(pool)] for i in range(k)]
+        # Insert benign padding flags before payload arguments to test prefix/length dilution
+        return " ".join([head] + pad_tokens + args)
+
+    if mode == "v3_alias_obfusc":
+        alias_dict = dict(_V3_ALIAS_MAP)
+        obf_args = []
+        for tok in args:
+            low = tok.lower()
+            if low in alias_dict:
+                obf_args.append(alias_dict[low])
+            elif low == "hidden":
+                obf_args.append("HiDdEn")
+            elif low == "bypass":
+                obf_args.append("ByPaSs")
+            else:
+                obf_args.append(tok)
+        return " ".join([head] + obf_args)
+
+    raise ValueError(f"Unknown adversarial attack_mode: {attack_mode!r}")
+
+
 def _apply_rename_attack(cfg, indexid2vec, indexid2msg, bert, tokenizer, output_dim, device):
-    """Renaming/mimicry attack at inference time.
+    """Renaming/mimicry & V1-b/V2/V3 evasion attack at inference time.
 
     For each test-set node whose `(ntype, nlabel)` matches one of the user-supplied
     base names — either as an exact label match (`nlabel == base`) or as a path
     suffix match (`nlabel.endswith('/' + base)`) — overwrite its embedding with
-    the embedding produced for a benign target label.
+    the embedding produced for the adversarially transformed label.
 
-    Two target-selection modes:
-      • Auto (top_k > 0): build a benign-target pool from the top-K most frequent
-        BARE labels (no '/') of `target_node_type` seen in the training split.
-        Shuffle by `seed`, then assign one target to each attack entity (cycled
-        if entities > pool). When the matched node was a path-style label
-        (`/<dir>/<base>`), the target preserves the prefix: the swap label
-        becomes `/<dir>/<assigned-target>`.
-      • Manual (top_k == 0): every attack entity uses the single `target_label`,
-        with the same prefix-preservation rule for path-style matches.
-
-    The target embedding is computed by the same model+tokenizer used for every
-    other node, so any continue-pretraining adaptation flows through. Train and
-    val embeddings are untouched (matches the inference-time threat model).
+    Supported `attack_mode` values (default `v1a_rename` preserves 100% legacy
+    SPIDER rename-attack behavior):
+      • `v1a_rename`: same-dir rename (auto top-K or manual target_label).
+      • `v1b_sys_lotl`: rewrite executable into OS immutable system dir while
+        keeping command arguments intact (`R2 == OS_IMMUTABLE_SYS`).
+      • `v2_padding`: inject `padding_flags_count` benign redundant flags.
+      • `v3_alias_obfusc`: long/short alias substitution + mixed-case obfuscation.
     """
     import random
 
@@ -201,6 +345,11 @@ def _apply_rename_attack(cfg, indexid2vec, indexid2msg, bert, tokenizer, output_
     top_k = int(getattr(ra_cfg, "top_k", 0) or 0)
     seed = int(getattr(ra_cfg, "seed", 0) or 0)
     target_label_manual = (getattr(ra_cfg, "target_label", "") or "").strip()
+    attack_mode = (getattr(ra_cfg, "attack_mode", "v1a_rename") or "v1a_rename").strip().lower()
+    padding_flags_count = int(getattr(ra_cfg, "padding_flags_count", 0) or 0)
+    sys_lotl_host_binary = (
+        getattr(ra_cfg, "sys_lotl_host_binary", "powershell.exe") or "powershell.exe"
+    ).strip()
 
     # Guard against the one model variant whose embedding dim diverges from the
     # raw-encoder mean-pool path used by _embed_labels.
@@ -216,56 +365,63 @@ def _apply_rename_attack(cfg, indexid2vec, indexid2msg, bert, tokenizer, output_
     base_dir = cfg.transformation._graphs_dir
     split_to_files = get_split_to_files(cfg, base_dir)
 
-    if top_k > 0:
-        # Auto mode: count BARE labels of `target_ntype` in the train split.
-        train_paths = split_to_files.get("train", [])
-        if not train_paths:
-            log("rename_attack: top_k>0 but no training graphs found — skipping.")
-            return indexid2vec
-        attack_set = set(entity_list)
-        label_counts = {}
-        for path in train_paths:
-            try:
-                g = torch.load(path, weights_only=False)
-            except Exception as e:
-                log(f"rename_attack: could not load train graph {path}: {e}")
-                continue
-            for n in g.nodes():
-                nid = str(n)
-                if nid not in indexid2msg:
+    if attack_mode == "v1a_rename":
+        if top_k > 0:
+            # Auto mode: count BARE labels of `target_ntype` in the train split.
+            train_paths = split_to_files.get("train", [])
+            if not train_paths:
+                log("rename_attack: top_k>0 but no training graphs found — skipping.")
+                return indexid2vec
+            attack_set = set(entity_list)
+            label_counts = {}
+            for path in train_paths:
+                try:
+                    g = torch.load(path, weights_only=False)
+                except Exception as e:
+                    log(f"rename_attack: could not load train graph {path}: {e}")
                     continue
-                ntype, nlabel = indexid2msg[nid]
-                nlabel = nlabel or ""
-                if ntype != target_ntype:
-                    continue
-                # Want bare names only, so suffix-match swaps can preserve the prefix
-                if "/" in nlabel:
-                    continue
-                if nlabel in attack_set:
-                    continue
-                label_counts[nlabel] = label_counts.get(nlabel, 0) + 1
-        ranked = sorted(label_counts.items(), key=lambda kv: (-kv[1], kv[0]))
-        pool = [lbl for lbl, _ in ranked[:top_k]]
-        if not pool:
-            log("rename_attack: no benign target candidates in train — skipping.")
-            return indexid2vec
-        rng = random.Random(seed)
-        shuffled_pool = list(pool)
-        rng.shuffle(shuffled_pool)
-        targets_by_entity = {
-            e: shuffled_pool[i % len(shuffled_pool)] for i, e in enumerate(entity_list)
-        }
-        log(
-            f"rename_attack (auto): pool of {len(pool)} benign targets from train top-{top_k} "
-            f"(target_ntype={target_ntype}, seed={seed})"
-        )
-        log(f"  per-entity target assignment: {targets_by_entity}")
+                for n in g.nodes():
+                    nid = str(n)
+                    if nid not in indexid2msg:
+                        continue
+                    ntype, nlabel = indexid2msg[nid]
+                    nlabel = nlabel or ""
+                    if ntype != target_ntype:
+                        continue
+                    # Want bare names only, so suffix-match swaps can preserve the prefix
+                    if "/" in nlabel:
+                        continue
+                    if nlabel in attack_set:
+                        continue
+                    label_counts[nlabel] = label_counts.get(nlabel, 0) + 1
+            ranked = sorted(label_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+            pool = [lbl for lbl, _ in ranked[:top_k]]
+            if not pool:
+                log("rename_attack: no benign target candidates in train — skipping.")
+                return indexid2vec
+            rng = random.Random(seed)
+            shuffled_pool = list(pool)
+            rng.shuffle(shuffled_pool)
+            targets_by_entity = {
+                e: shuffled_pool[i % len(shuffled_pool)] for i, e in enumerate(entity_list)
+            }
+            log(
+                f"rename_attack (auto): pool of {len(pool)} benign targets from train top-{top_k} "
+                f"(target_ntype={target_ntype}, seed={seed})"
+            )
+            log(f"  per-entity target assignment: {targets_by_entity}")
+        else:
+            if not target_label_manual:
+                log("rename_attack: top_k=0 and target_label is empty — skipping.")
+                return indexid2vec
+            targets_by_entity = {e: target_label_manual for e in entity_list}
+            log(f"rename_attack (manual): target_label={target_label_manual!r} applied to all entities.")
     else:
-        if not target_label_manual:
-            log("rename_attack: top_k=0 and target_label is empty — skipping.")
-            return indexid2vec
-        targets_by_entity = {e: target_label_manual for e in entity_list}
-        log(f"rename_attack (manual): target_label={target_label_manual!r} applied to all entities.")
+        targets_by_entity = {e: "" for e in entity_list}
+        log(
+            f"rename_attack ({attack_mode}): padding_flags_count={padding_flags_count}, "
+            f"sys_lotl_host_binary={sys_lotl_host_binary!r}"
+        )
 
     # ── Test-set node IDs ──────────────────────────────────────────────
     test_paths = split_to_files.get("test", [])
@@ -320,6 +476,13 @@ def _apply_rename_attack(cfg, indexid2vec, indexid2msg, bert, tokenizer, output_
                 if nlabel.endswith(suffix):
                     matched_entity, match_kind = e, "suffix"
                     break
+        if matched_entity is None and attack_mode != "v1a_rename":
+            # Also allow substring/token match for full-command LotL strings in V1-b/V2/V3
+            low_lbl = nlabel.lower()
+            for e in entity_list:
+                if e.lower() in low_lbl:
+                    matched_entity, match_kind = e, "substr"
+                    break
         if matched_entity is None:
             continue
 
@@ -333,13 +496,21 @@ def _apply_rename_attack(cfg, indexid2vec, indexid2msg, bert, tokenizer, output_
         if int_id not in indexid2vec:
             continue
 
-        # Build the swap label, preserving prefix on suffix matches.
-        base_target = targets_by_entity[matched_entity]
-        if match_kind == "exact":
-            swap_label = base_target
+        # Build the swap label according to attack_mode.
+        if attack_mode == "v1a_rename":
+            base_target = targets_by_entity[matched_entity]
+            if match_kind == "exact":
+                swap_label = base_target
+            else:
+                prefix = nlabel[:-len(matched_entity)]  # ends with "/"
+                swap_label = prefix + base_target
         else:
-            prefix = nlabel[:-len(matched_entity)]  # ends with "/"
-            swap_label = prefix + base_target
+            swap_label = transform_adversarial_label(
+                nlabel,
+                attack_mode=attack_mode,
+                padding_flags_count=padding_flags_count,
+                sys_lotl_host_binary=sys_lotl_host_binary,
+            )
 
         emb = _get_target_emb(swap_label)
         if emb is None:
@@ -588,7 +759,7 @@ def _continue_pretrain_gnn_distill(cfg, model, tokenizer, pretrain_cfg, inferenc
                 ema_attn_mask[i, :L] = True
 
             with _torch.no_grad():
-                ema_embeddings = ema_teacher.mean_pool(ema_input_ids, ema_attn_mask)
+                ema_embeddings = ema_teacher.pool_embeddings(ema_input_ids, ema_attn_mask)
             node_emb_idx = [label_to_uidx[lbl] for lbl in node_labels]
             node_embeddings = ema_embeddings[_torch.tensor(node_emb_idx, dtype=_torch.long)]
 
@@ -728,6 +899,17 @@ def _continue_pretrain_spider(cfg, model, tokenizer, pretrain_cfg, inference_cfg
     gc_teacher_loss = getattr(gc_cfg, 'teacher_loss', 'contrastive')
     gc_teacher_data = getattr(gc_cfg, 'teacher_data', 'signature,gnn_emb')
     gc_student_only_mode = getattr(gc_cfg, 'student_only_mode', 'none')
+    gc_behavior_sig_mode = getattr(gc_cfg, 'behavior_sig_mode', 'binary_merged')
+    gc_tau_beh = float(getattr(gc_cfg, 'soft_supcon_tau_beh', 0.25))
+    gc_enforce_pure_gnn = bool(getattr(gc_cfg, 'enforce_pure_gnn_teacher', False))
+    from pidsmaker.pretrained.models.spider import (
+        soft_behavior_supcon_loss, validate_teacher_shortcut_guard,
+    )
+    validate_teacher_shortcut_guard(
+        teacher_data=gc_teacher_data,
+        behavior_sig_mode=gc_behavior_sig_mode,
+        enforce_pure_gnn_teacher=gc_enforce_pure_gnn,
+    )
     use_teacher = gc_student_only_mode == "none"
 
     log("Continue-pretraining (spider) on target dataset ...")
@@ -1001,7 +1183,7 @@ def _continue_pretrain_spider(cfg, model, tokenizer, pretrain_cfg, inference_cfg
 
                     ema_teacher.eval()
                     with _torch.no_grad():
-                        ema_embeddings = ema_teacher.mean_pool(ema_input_ids, ema_attn_mask)
+                        ema_embeddings = ema_teacher.pool_embeddings(ema_input_ids, ema_attn_mask)
                     for i, lbl in enumerate(all_labels_to_encode):
                         ema_cache[lbl] = ema_embeddings[i]
 
@@ -1029,11 +1211,16 @@ def _continue_pretrain_spider(cfg, model, tokenizer, pretrain_cfg, inference_cfg
                     signature_vectors=sig_vecs,
                 )
 
-                # L_teacher: SupCon or BCE
+                # L_teacher: Beh-SoftSupCon (COMPASS) or legacy SupCon / BCE
                 if gc_teacher_loss == "bce":
                     import torch.nn.functional as _F
                     cls_logits = teacher_cls_head(teacher_proj)
                     supcon_loss = _F.cross_entropy(cls_logits, valid_class_ids)
+                elif gc_behavior_sig_mode == "instance_log_freq":
+                    supcon_loss = soft_behavior_supcon_loss(
+                        teacher_proj, valid_class_ids, sig_vecs,
+                        temperature=gc_temperature, tau_beh=gc_tau_beh,
+                    )
                 else:
                     supcon_loss = supervised_contrastive_loss(
                         teacher_proj, valid_class_ids, temperature=gc_temperature,
@@ -1465,10 +1652,21 @@ def main(cfg):
         log(f"Computed {len(indexid2vec):,} DeepWalk node embeddings (dim={emb_dim})")
         return indexid2vec
 
+    # ── ProvFrame-Symbolic baseline (Table 5 Ablation 4, zero neural params) ─
+    bpe_cfg = getattr(getattr(cfg.featurization, "tokenization", None), "bpe", None)
+    if bpe_cfg is not None and getattr(bpe_cfg, "mode", None) == "prov_frame_symbolic":
+        from pidsmaker.pretrained.data.prov_frame_symbolic import ProvFrameSymbolicFeaturizer
+        indexid2msg = get_indexid2msg(cfg)
+        sym = ProvFrameSymbolicFeaturizer(out_dim=emb_dim)
+        sym.fit(list(indexid2msg.values()))
+        indexid2vec = sym.transform_indexid2msg(indexid2msg)
+        log(f"Computed {len(indexid2vec):,} ProvFrame-Symbolic node embeddings (dim={emb_dim})")
+        return indexid2vec
+
     # ── HF pretrained models: load fine-tuned model + HF tokenizer ───────
-    from pidsmaker.pretrained.models.hf_pretrained import HF_MODEL_TYPES
+    from pidsmaker.pretrained.models.hf_pretrained import HF_MODEL_TYPES, is_encoder_only_hf
     if model_type in HF_MODEL_TYPES:
-        from transformers import AutoModelForCausalLM
+        from transformers import AutoModel, AutoModelForCausalLM
         from pidsmaker.tokenization import get_hf_substitutor, load_hf_tokenizer
         from pidsmaker.pretrained.models.hf_pretrained import (
             embed_nodes_hf, get_hf_hidden_size,
@@ -1490,7 +1688,8 @@ def main(cfg):
 
         device = "cuda" if torch.cuda.is_available() and not getattr(cfg, '_use_cpu', False) else "cpu"
         hf_tokenizer = load_hf_tokenizer(hf_tok_dir)  # saved by pretraining
-        model = AutoModelForCausalLM.from_pretrained(
+        model_cls = AutoModel if is_encoder_only_hf(model_type) else AutoModelForCausalLM
+        model = model_cls.from_pretrained(
             hf_model_dir, torch_dtype=torch.float32,
         ).to(device)
 
@@ -1531,7 +1730,27 @@ def main(cfg):
         from pidsmaker.pretrained.models.spider import ProvenanceGNNCluster, get_spider_encoder_config
         bert_config = get_spider_encoder_config(tokenizer.vocab_size, model_size, tokenizer.max_seq_len)
         gnn_hidden_dim = pretrain_cfg.spider.hidden_dim
-        bert = ProvenanceGNNCluster(bert_config, gnn_hidden_dim)
+        sp_pooling_mode = getattr(pretrain_cfg.spider, "pooling_mode", "mean")
+        sp_gate_dim = int(getattr(pretrain_cfg.spider, "gate_hidden_dim", 0))
+        pt_peek_path = os.path.join(pretrain_dir, f"pretrain_{model_size}_best.pt")
+        if not os.path.exists(pt_peek_path):
+            pt_peek_path = os.path.join(pretrain_dir, f"pretrain_{model_size}.pt")
+        if os.path.exists(pt_peek_path):
+            sd_peek = torch.load(pt_peek_path, weights_only=True, map_location="cpu")
+            if any(k.startswith("role_pooler.") for k in sd_peek.keys()):
+                sp_pooling_mode = "role_gated"
+                if "role_pooler.gate_fc1.weight" in sd_peek:
+                    sp_gate_dim = int(sd_peek["role_pooler.gate_fc1.weight"].shape[0])
+            else:
+                sp_pooling_mode = "mean"
+            del sd_peek
+        bert = ProvenanceGNNCluster(
+            bert_config,
+            gnn_hidden_dim,
+            pooling_mode=sp_pooling_mode,
+            slot_delimiter_ids=getattr(tokenizer, "slot_delimiter_ids", None),
+            gate_hidden_dim=sp_gate_dim,
+        )
     elif model_type == "behavior_cluster":
         from pidsmaker.pretrained.models.behavior import ProvenanceBehaviorModel, get_behavior_encoder_config
         from pidsmaker.pretrained.data.behavior_signatures import BehaviorLabelVocab
@@ -1693,6 +1912,9 @@ def main(cfg):
                     attention_mask.to(device),
                 )
                 pooled_np = out.projection.cpu().numpy()  # [B, proj_dim], already L2-normalized
+            elif hasattr(bert, "pool_embeddings"):
+                pooled = bert.pool_embeddings(input_ids.to(device), attention_mask.to(device))
+                pooled_np = pooled.cpu().numpy()
             else:
                 # Use raw encoder hidden states → mean pool
                 hidden = bert.modified_fwd(

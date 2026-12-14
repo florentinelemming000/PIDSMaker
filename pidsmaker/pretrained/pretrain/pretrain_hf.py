@@ -23,10 +23,10 @@ def pretrain_hf_model(cfg, model_type, model_size, indexid2msg, out_dir,
     (no walk sampling), then saves the model + tokenizer for later
     embedding extraction in feat_inference.
     """
-    from transformers import AutoModelForCausalLM
+    from transformers import AutoModel, AutoModelForCausalLM, AutoModelForMaskedLM
     from pidsmaker.tokenization import get_hf_substitutor, get_hf_tokenizer_name, load_hf_tokenizer
     from ..models.hf_pretrained import (
-        get_hf_model_name, get_hf_hidden_size, pretokenize_labels_hf,
+        get_hf_model_name, get_hf_hidden_size, is_encoder_only_hf, pretokenize_labels_hf,
     )
 
     # ── Resolve emb_dim from HF model (hidden size is fixed) ────────────
@@ -42,7 +42,15 @@ def pretrain_hf_model(cfg, model_type, model_size, indexid2msg, out_dir,
     tokenizer_name = get_hf_tokenizer_name(cfg)  # featurization.tokenization.huggingface
     log(f"Loading pretrained {model_name} (tokenizer {tokenizer_name}) from HuggingFace...")
     hf_tokenizer = load_hf_tokenizer(tokenizer_name)
-    model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float32)
+    encoder_only = is_encoder_only_hf(model_type)
+    if encoder_only:
+        model = (
+            AutoModel.from_pretrained(model_name, torch_dtype=torch.float32)
+            if total_tokens <= 0
+            else AutoModelForMaskedLM.from_pretrained(model_name, torch_dtype=torch.float32)
+        )
+    else:
+        model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch.float32)
 
     if model.config.pad_token_id is None:
         model.config.pad_token_id = hf_tokenizer.pad_token_id
@@ -50,6 +58,17 @@ def pretrain_hf_model(cfg, model_type, model_size, indexid2msg, out_dir,
     model = model.to(device)
     n_params = sum(p.numel() for p in model.parameters())
     log(f"Model: {model_name} — {n_params:,} params, H={hidden_size}")
+
+    # Zero-shot frozen baseline export (total_tokens <= 0): save directly without fine-tuning
+    if total_tokens <= 0:
+        hf_model_dir = os.path.join(out_dir, "hf_model")
+        hf_tok_dir = os.path.join(out_dir, "hf_tokenizer")
+        os.makedirs(hf_model_dir, exist_ok=True)
+        os.makedirs(hf_tok_dir, exist_ok=True)
+        model.save_pretrained(hf_model_dir)
+        hf_tokenizer.save_pretrained(hf_tok_dir)
+        log(f"Exported frozen zero-shot HF baseline to {hf_model_dir}")
+        return
 
     # ── Pre-tokenize entity labels ────────────────────────────────────────
     pos_limit = model.config.max_position_embeddings

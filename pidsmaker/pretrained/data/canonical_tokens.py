@@ -14,7 +14,8 @@ Design principle: same function = same token, regardless of OS.
   - Linux cron = Windows Task Scheduler = [CAT_CRON]
 """
 
-from typing import Optional
+import re
+from typing import List, Optional, Tuple
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -422,11 +423,9 @@ PROC_CATEGORIES = {
     "hwservicemanager":     "[CAT_ANDROID_SYS]",
     "vold":                 "[CAT_ANDROID_SYS]",
     "netd":                 "[CAT_ANDROID_SYS]",
-    "logd":                 "[CAT_ANDROID_SYS]",
     "audioserver":          "[CAT_ANDROID_SYS]",
     "mediaserver":          "[CAT_ANDROID_SYS]",
     "cameraserver":         "[CAT_ANDROID_SYS]",
-    "installd":             "[CAT_ANDROID_SYS]",
     "adbd":                 "[CAT_ANDROID_SYS]",
     "healthd":              "[CAT_ANDROID_SYS]",
     "gatekeeperd":          "[CAT_ANDROID_SYS]",
@@ -593,7 +592,6 @@ PROC_CATEGORIES = {
     "bitsadmin":            "[CAT_EXECUTABLE]",
     "regsvr32":             "[CAT_EXECUTABLE]",
     "rundll32":             "[CAT_EXECUTABLE]",
-    "msiexec":              "[CAT_EXECUTABLE]",
     "forfiles":             "[CAT_EXECUTABLE]",
     "pcalua":               "[CAT_EXECUTABLE]",
     "procdump":             "[CAT_EXECUTABLE]",
@@ -954,23 +952,168 @@ FILE_DIR_CATEGORIES = {
 
 # FILE_DIR_CATEGORIES sorted by key length descending for most-specific-first matching
 _FILE_DIR_SORTED = sorted(FILE_DIR_CATEGORIES.items(), key=lambda x: len(x[0]), reverse=True)
+_FILE_DIR_SORTED_LOWER = [(pat.lower(), cat) for pat, cat in _FILE_DIR_SORTED]
+_PROC_CATEGORIES_LOWER = {k.lower(): v for k, v in PROC_CATEGORIES.items()}
 
 ALL_PROC_CATEGORY_TOKENS = sorted(set(PROC_CATEGORIES.values()))
 ALL_FILE_CATEGORY_TOKENS = sorted(set(FILE_DIR_CATEGORIES.values()))
 ALL_CATEGORY_TOKENS = sorted(set(ALL_PROC_CATEGORY_TOKENS + ALL_FILE_CATEGORY_TOKENS))
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
+_WIN_DEV_PREFIX_RE = re.compile(r"^(?:\\\\\?\\|//\?/|\\Device\\HarddiskVolume\d+\\|/Device/HarddiskVolume\d+/)", re.IGNORECASE)
 
-def match_proc_category(label_str: str) -> "Optional[str]":
+_CLEAN_SENSITIVE_FILE_CATEGORIES = (
+    ("/appdata/local/temp/", "[FCAT_TMP]"),
+    ("/appdata/local/temp", "[FCAT_TMP]"),
+    ("/windows/temp/", "[FCAT_TMP]"),
+    ("/tmp/", "[FCAT_TMP]"),
+    ("/var/tmp/", "[FCAT_TMP]"),
+    ("/dev/shm/", "[FCAT_TMP]"),
+    ("/appdata/roaming/", "[FCAT_USER_DATA]"),
+    ("/startup/", "[FCAT_AUTORUN]"),
+    ("/etc/cron", "[FCAT_AUTORUN]"),
+    ("/var/spool/cron", "[FCAT_AUTORUN]"),
+    ("/windows/system32/tasks/", "[FCAT_AUTORUN]"),
+    ("/currentversion/run", "[FCAT_AUTORUN]"),
+    ("/etc/shadow", "[FCAT_CREDENTIAL]"),
+    ("/etc/passwd", "[FCAT_CREDENTIAL]"),
+    ("/.ssh/", "[FCAT_CREDENTIAL]"),
+    ("/windows/system32/config/sam", "[FCAT_CREDENTIAL]"),
+)
+
+
+def sanitize_raw_label(label_str: str) -> Tuple[str, bool]:
+    """Strip control chars and database empty placeholders (^None\\s+, \\s+None$, 'None').
+
+    Returns ``(cleaned_label, had_none_placeholder)``. Never raises.
+    """
+    if not isinstance(label_str, str):
+        label_str = "" if label_str is None else str(label_str)
+    s = _CONTROL_CHARS_RE.sub(" ", label_str).replace('\\"', '"').strip()
+    if not s:
+        return "", False
+
+    had_none = False
+    # Handle optional leading entity type prefix followed by None
+    prefix = ""
+    parts = s.split(None, 1)
+    if parts and parts[0].lower() in ("subject", "file", "netflow"):
+        prefix = parts[0] + " "
+        s = parts[1].strip() if len(parts) > 1 else ""
+
+    # Strip leading "None " placeholder(s)
+    while True:
+        low = s.lower()
+        if low == "none":
+            had_none = True
+            s = ""
+            break
+        if low.startswith("none "):
+            had_none = True
+            s = s[5:].lstrip()
+            continue
+        break
+
+    # Strip trailing " None" placeholder(s)
+    while s.lower().endswith(" none"):
+        had_none = True
+        s = s[:-5].rstrip()
+
+    out = (prefix + s).strip()
+    return out, had_none
+
+
+def split_os_command_tokens(label_str: str) -> List[str]:
+    """Fault-tolerant POSIX.1-2017 / Win32 quote-aware state-machine tokenizer.
+
+    - Preserves Windows/POSIX paths with spaces inside single or double quotes
+      (e.g. ``"C:\\Program Files (x86)\\Microsoft Office\\WINWORD.EXE" /n a.rtf``).
+    - Normalizes Windows device prefixes (``\\\\?\\``, ``\\Device\\HarddiskVolumeN\\``).
+    - Gracefully handles unclosed quotes and escaped quotes without raising.
+    """
+    if not isinstance(label_str, str):
+        label_str = "" if label_str is None else str(label_str)
+    s = _CONTROL_CHARS_RE.sub(" ", label_str).strip()
+    if not s:
+        return []
+
+    tokens: List[str] = []
+    buf: List[str] = []
+    quote_char: Optional[str] = None
+    n = len(s)
+    i = 0
+
+    while i < n:
+        ch = s[i]
+        if quote_char is not None:
+            if ch == quote_char:
+                # Doubled quote "" inside Win32 quotes -> literal quote
+                if i + 1 < n and s[i + 1] == quote_char:
+                    buf.append(ch)
+                    i += 2
+                    continue
+                quote_char = None
+            elif ch == "\\" and quote_char == '"' and i + 1 < n and s[i + 1] == '"':
+                buf.append('"')
+                i += 2
+                continue
+            else:
+                buf.append(ch)
+        else:
+            if ch in ('"', "'"):
+                # Treat quote as delimiter when starting a token or right after '=' / ':'
+                if not buf or buf[-1] in ("=", ":"):
+                    quote_char = ch
+                else:
+                    buf.append(ch)
+            elif ch.isspace():
+                if buf:
+                    tokens.append("".join(buf))
+                    buf = []
+            else:
+                buf.append(ch)
+        i += 1
+
+    if buf:
+        tokens.append("".join(buf))
+
+    cleaned_tokens: List[str] = []
+    for tok in tokens:
+        t = _WIN_DEV_PREFIX_RE.sub("", tok)
+        if t:
+            cleaned_tokens.append(t)
+    return cleaned_tokens
+
+
+def match_proc_category(label_str: str, clean_parsing: bool = False) -> Optional[str]:
     """Extract binary name from a process command line and look up its category.
 
-    Extraction procedure:
-      1. Take the first whitespace-delimited token (the binary/command)
-      2. Strip any path prefix: /usr/sbin/nginx → nginx
-      3. Strip .exe suffix: svchost.exe → svchost
-      4. Look up in PROC_CATEGORIES
-
-    Returns the category token string or None if not found.
+    When ``clean_parsing=False``, preserves legacy SPIDER-Orig extraction.
+    When ``clean_parsing=True``, uses ``sanitize_raw_label`` + ``split_os_command_tokens``
+    so database ``None`` placeholders and Win32 quoted paths with spaces are parsed accurately.
     """
+    if clean_parsing:
+        cleaned, _ = sanitize_raw_label(label_str)
+        parts = split_os_command_tokens(cleaned)
+        if parts and parts[0].lower() == "subject":
+            parts = parts[1:]
+        while parts and parts[0].lower() == "none":
+            parts = parts[1:]
+        if not parts:
+            return None
+        binary = parts[0].replace("\\", "/")
+        if binary.startswith("//?/"):
+            binary = binary[4:]
+        if "/" in binary:
+            binary = binary.rsplit("/", 1)[-1]
+        if binary.lower().endswith(".exe"):
+            binary = binary[:-4]
+        if not binary or binary.lower() == "none":
+            return None
+        if binary in PROC_CATEGORIES:
+            return PROC_CATEGORIES[binary]
+        return _PROC_CATEGORIES_LOWER.get(binary.lower())
+
     parts = label_str.split()
     # Strip leading "subject" type prefix if present
     if parts and parts[0] == "subject":
@@ -990,19 +1133,40 @@ def match_proc_category(label_str: str) -> "Optional[str]":
     # Direct lookup (case-sensitive first, then case-insensitive for Windows)
     if binary in PROC_CATEGORIES:
         return PROC_CATEGORIES[binary]
-    binary_lower = binary.lower()
-    for name, cat in PROC_CATEGORIES.items():
-        if name.lower() == binary_lower:
-            return cat
-    return None
+    return _PROC_CATEGORIES_LOWER.get(binary.lower())
 
 
-def match_file_category(label_str: str) -> "Optional[str]":
+def match_file_category(label_str: str, clean_parsing: bool = False) -> Optional[str]:
     """Match a file path against FILE_DIR_CATEGORIES (most-specific-first).
 
-    The path is normalized (backslashes → forward slashes) before matching.
-    Returns the category token string or None if not found.
+    When ``clean_parsing=True``, strips None/quotes, normalizes slashes and case,
+    and prioritizes security-sensitive directories before general directory patterns.
     """
+    if clean_parsing:
+        cleaned, _ = sanitize_raw_label(label_str)
+        parts = split_os_command_tokens(cleaned)
+        if parts and parts[0].lower() == "file":
+            parts = parts[1:]
+        while parts and parts[0].lower() == "none":
+            parts = parts[1:]
+        if not parts:
+            return None
+        path = parts[0].replace("\\", "/").lower()
+        if path.startswith("//?/"):
+            path = path[4:]
+        if len(path) >= 2 and path[1] == ":" and path[0].isalpha():
+            path = path[2:]
+        if not path.startswith("/") and "/" in path:
+            path = "/" + path
+
+        for pat, cat in _CLEAN_SENSITIVE_FILE_CATEGORIES:
+            if pat in path:
+                return cat
+        for pattern, category in _FILE_DIR_SORTED_LOWER:
+            if pattern in path:
+                return category
+        return None
+
     parts = label_str.split()
     # Strip leading "file" type prefix if present
     if parts and parts[0] == "file":

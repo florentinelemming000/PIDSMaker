@@ -31,9 +31,21 @@ _MODEL_REGISTRY = {
     "opt_pretrained": {
         "1.3b": ("facebook/opt-1.3b", 2048),  # 1.3B
     },
+    "codebert_pretrained": {
+        "base": ("microsoft/codebert-base", 768),  # 125M bidirectional encoder
+    },
+    "roberta_pretrained": {
+        "base": ("FacebookAI/roberta-base", 768),  # 125M bidirectional encoder
+    },
 }
 
+_ENCODER_ONLY_HF_TYPES = frozenset({"codebert_pretrained", "roberta_pretrained"})
 HF_MODEL_TYPES = tuple(_MODEL_REGISTRY.keys())
+
+
+def is_encoder_only_hf(model_type: str) -> bool:
+    """Return True for bidirectional encoder-only HF models (CodeBERT / RoBERTa)."""
+    return model_type in _ENCODER_ONLY_HF_TYPES
 
 
 def _resolve_hf_size(model_type, model_size):
@@ -189,7 +201,10 @@ def embed_nodes_hf(model, hf_tokenizer, indexid2msg, emb_dim, device,
                 input_ids, attention_mask=attention_mask,
                 output_hidden_states=True,
             )
-            hidden = outputs.hidden_states[-1]  # [B, L, H]
+            if hasattr(outputs, "last_hidden_state") and outputs.last_hidden_state is not None:
+                hidden = outputs.last_hidden_state  # [B, L, H] (AutoModel / RoBERTa / CodeBERT)
+            else:
+                hidden = outputs.hidden_states[-1]  # [B, L, H] (AutoModelForCausalLM)
 
         # Mean-pool over non-padding positions
         mask_f = attention_mask.unsqueeze(-1).float()

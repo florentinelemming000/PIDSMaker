@@ -490,7 +490,10 @@ def _eval_knn_on_eval_set(model, tokenizer, device, model_type, batch_size=512):
             input_ids = input_ids.to(device)
             attention_mask = attention_mask.to(device)
 
-            if is_encoder_only and hasattr(model, 'mean_pool'):
+            if hasattr(model, 'pool_embeddings'):
+                hidden_states = model.pool_embeddings(input_ids, attention_mask)
+                mean_pooled = hidden_states.cpu().numpy()
+            elif is_encoder_only and hasattr(model, 'mean_pool'):
                 hidden_states = model.mean_pool(input_ids, attention_mask)
                 mean_pooled = hidden_states.cpu().numpy()
             elif is_encoder_only and hasattr(model, 'encode'):

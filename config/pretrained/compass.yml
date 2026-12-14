@@ -1,0 +1,31 @@
+# COMPASS V4 Full Configuration:
+# Standard-grounded 5-slot ProvFrame grammar (R1..R5, max_seq_len=128) +
+# Bottleneck RoleGatedSlotPooling (gate_hidden_dim=0 -> H//4, ~0.083M params at H=256) +
+# 4-tuple Instance Log-Frequency Behavior Signatures (K=8 centroid cap, O(N*K)) +
+# Zero-Shortcut Pure-GNN Beh-SoftSupCon + Directed Slot-Sensitivity + Out-of-Rule Equiv.
+_include_yml: [pretrained_velox]
+
+featurization:
+  tokenization:
+    bpe:
+      max_seq_len: 128
+      mode: prov_frame
+      clean_parsing: True
+  pretrained:
+    model_type: spider
+    model_size: mini
+    pretrain_datasets: PROVENANCE_BENIGN,TRACE_E3,FIVEDIRECTIONS_E3
+    spider:
+      pooling_mode: role_gated
+      gate_hidden_dim: 0
+      behavior_sig_mode: instance_log_freq
+      instance_merge_cos_thresh: 0.95
+      max_clusters_per_token_sig: 8
+      teacher_data: gnn_emb
+      enforce_pure_gnn_teacher: True
+      soft_supcon_tau_beh: 0.25
+      sens_weight: 0.2
+      equiv_weight: 0.2
+      sens_margin_edit: 0.35
+      sens_margin_proto: 0.50
+      sens_proto_gamma: 0.5

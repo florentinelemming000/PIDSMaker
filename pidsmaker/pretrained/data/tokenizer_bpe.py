@@ -282,24 +282,28 @@ class ProvenanceTokenizerBPE:
 
     def __init__(self, cfg, max_seq_len: int = 512, bpe_vocab_size: int = 8000, mode: str = "domain_bpe",
                  normalize_netflow_ips: Optional[bool] = None, canonicalize_neighbors: bool = False,
-                 strip_entity_type: bool = False, substitutions=None):
+                 strip_entity_type: bool = False, substitutions=None, clean_parsing: Optional[bool] = None):
         """
         Args:
             substitutions: patterns replaced by placeholder tokens (see
                 pidsmaker.tokenization.substitution). Defaults to
                 `featurization.tokenization.bpe.substitutions`, or to all patterns if unset.
             normalize_netflow_ips: if not None, enables or disables the `ip` substitution.
+            clean_parsing: if True, applies SPIDER-Clean lexical fixes.
         """
         self.cfg = cfg
         self.max_seq_len = max_seq_len
         self.bpe_vocab_size = bpe_vocab_size
-        self.mode = mode  # "domain_bpe" or "bpe_only"
+        self.mode = mode  # "domain_bpe", "bpe_only", or "prov_frame"
         if substitutions is None:
             substitutions = self._substitutions_from_cfg(cfg)
         substitutions = set(parse_substitutions(substitutions) if isinstance(substitutions, str) else substitutions)
         if normalize_netflow_ips is not None:
             (substitutions.add if normalize_netflow_ips else substitutions.discard)("ip")
         self._set_substitutions(substitutions)
+        if clean_parsing is None:
+            clean_parsing = self._clean_parsing_from_cfg(cfg)
+        self.clean_parsing = bool(clean_parsing) or (self.mode == "prov_frame")
         self.canonicalize_neighbors = canonicalize_neighbors
         self.strip_entity_type = strip_entity_type
         self.expand_netflow_ips = False  # When True, emit [CATEGORY] + raw IP tokens
@@ -316,6 +320,7 @@ class ProvenanceTokenizerBPE:
         self.token2id: Dict[str, int] = {}
         self.id2token: Dict[int, str] = {}
         self.vocab_size: int = 0
+        self._prov_frame_parser = None
 
     # ── Substitutions ─────────────────────────────────────────────────────
 
@@ -326,10 +331,27 @@ class ProvenanceTokenizerBPE:
         except (AttributeError, ValueError):
             return SUBSTITUTION_METHODS  # all patterns, as before they were configurable
 
+    @staticmethod
+    def _clean_parsing_from_cfg(cfg) -> bool:
+        try:
+            return bool(getattr(cfg.featurization.tokenization.bpe, "clean_parsing", False))
+        except AttributeError:
+            return False
+
+    def _get_prov_frame_parser(self):
+        if self._prov_frame_parser is None:
+            from .prov_frame import ProvFrameParser
+
+            self._prov_frame_parser = ProvFrameParser(
+                substitutor=self.substitutor, max_seq_len=self.max_seq_len
+            )
+        return self._prov_frame_parser
+
     def _set_substitutions(self, substitutions):
         self.substitutions = frozenset(substitutions)
         self.normalize_netflow_ips = "ip" in self.substitutions
-        self.substitutor = Substitutor(self.substitutions)  # used in bpe_only mode
+        self.substitutor = Substitutor(self.substitutions)  # used in bpe_only / prov_frame modes
+        self._prov_frame_parser = None
 
     def _sub(self, name: str) -> bool:
         return name in self.substitutions
@@ -355,6 +377,15 @@ class ProvenanceTokenizerBPE:
     @property
     def sep_id(self) -> int:
         return self.token2id[SEP]
+
+    @property
+    def slot_delimiter_ids(self) -> List[int]:
+        """Ordered IDs of [SLOT_1]..[SLOT_5] if all 5 exist in vocab, else []."""
+        from .prov_frame import SLOT_TOKENS
+
+        if all(st in self.token2id for st in SLOT_TOKENS):
+            return [self.token2id[st] for st in SLOT_TOKENS]
+        return []
 
     # ── Phase 1: Domain-specific pre-tokenization ─────────────────────────
 
@@ -789,19 +820,25 @@ class ProvenanceTokenizerBPE:
 
     # ── Category token matching ──────────────────────────────────────────
 
-    @staticmethod
-    def _get_category_token(node_type: str, label_str: str) -> Optional[str]:
+    def _get_category_token(self, node_type: str, label_str: str) -> Optional[str]:
         """Return the canonical category token for a node, or None if no match.
 
         For processes: extracts binary name and looks up in PROC_CATEGORIES.
         For files: matches path against FILE_DIR_CATEGORIES (most-specific-first).
         For sockets: no additional category (already have IP/port categories).
         """
+        clean = getattr(self, "clean_parsing", False)
         if node_type == "subject":
-            return match_proc_category(label_str)
+            return match_proc_category(label_str, clean_parsing=clean)
         elif node_type == "file":
-            return match_file_category(label_str)
+            return match_file_category(label_str, clean_parsing=clean)
         return None
+
+    def _pretokenize_node_prov_frame(self, node_type: str, label_str: str) -> List[str]:
+        """Pre-tokenize a node via ProvFrameParser into un-subworded 5-slot sequence."""
+        parser = self._get_prov_frame_parser()
+        rec = parser.parse(node_type, label_str)
+        return parser.serialize_with_quota(rec, subword_fn=None, max_seq_len=self.max_seq_len)
 
     def _pretokenize_node_with_category(self, node_type: str, label_str: str) -> List[str]:
         """Pre-tokenize a node and prepend any matching category token.
@@ -1044,8 +1081,29 @@ class ProvenanceTokenizerBPE:
             for tok in domain_toks:
                 if tok not in self.token2id:
                     self.token2id[tok] = len(self.token2id)
+        elif self.mode == "prov_frame":
+            from .entity_classes import get_all_entity_classes
+            from .prov_frame import PROV_FRAME_CLOSED_TOKENS
 
-        if self.canonicalize_neighbors and self.mode == "domain_bpe":
+            pf_toks = list(PROV_FRAME_CLOSED_TOKENS)
+            pf_toks.extend(get_all_entity_classes())
+            pf_toks.extend([
+                HASH, GUID, RANDOM, TIMESTAMP, VER, NUM, ENV_VAR, FLAG,
+                PORT_LOW, PORT_REG, PORT_EPH, IPV6,
+                PRIVATE_IP, PUBLIC_IP, LOCALHOST_IP,
+                "port_http_s", "port_remote_admin", "port_directory_auth",
+                "port_fileshare", "port_dns_ntp", "port_database", "port_mail",
+                "port_registered", "port_ephemeral",
+            ])
+            pf_toks.extend(sorted(WELL_KNOWN_PORTS.values()))
+            pf_toks.extend(f"[EXT_{e}]" for e in sorted(KNOWN_EXTENSIONS))
+            for tok in pf_toks:
+                if tok not in self.token2id:
+                    self.token2id[tok] = len(self.token2id)
+
+        if self.mode == "prov_frame":
+            pretok_fn = self._pretokenize_node_prov_frame
+        elif self.canonicalize_neighbors and self.mode == "domain_bpe":
             pretok_fn = self._pretokenize_node_with_category
         elif self.mode == "domain_bpe":
             pretok_fn = self._pretokenize_node
@@ -1110,6 +1168,8 @@ class ProvenanceTokenizerBPE:
                 "normalize_netflow_ips": self.normalize_netflow_ips,
                 "substitutions": sorted(self.substitutions),
                 "canonicalize_neighbors": self.canonicalize_neighbors,
+                "clean_parsing": getattr(self, "clean_parsing", False),
+                "slot_delimiter_ids": self.slot_delimiter_ids,
             },
             path,
         )
@@ -1155,19 +1215,44 @@ class ProvenanceTokenizerBPE:
                     substitutions.append("ip")
         self._set_substitutions(substitutions)
         self.canonicalize_neighbors = state["canonicalize_neighbors"]
+        self.clean_parsing = bool(state.get("clean_parsing", self.mode == "prov_frame"))
         self.id2token = {v: k for k, v in self.token2id.items()}
 
     # ── Tokenization ──────────────────────────────────────────────────────
 
-    def tokenize_node(self, node_type: str, label_str: str) -> List[int]:
-        """Tokenize a node: [type_prefix] + domain_tokens / BPE_subwords.
+    def _subword_for_prov_frame(self, tok: str) -> List[str]:
+        if tok in self.token2id:
+            return [tok]
+        return self._apply_bpe(tok)
 
-        When canonicalize_neighbors is enabled, a matching category token
-        is prepended after the type prefix (for encoder input: full detail
-        + category signal).
-        """
+    def tokenize_prov_frame_record(self, record) -> List[int]:
+        """Serialize a pre-parsed or augmented ProvFrameRecord with hard per-slot quota."""
+        ids: List[int] = []
+        if (not hasattr(self, "strip_entity_type")) or (not self.strip_entity_type):
+            type_tok = NODE_TYPE_TOKENS.get(record.entity_type)
+            if type_tok and type_tok in self.token2id:
+                ids.append(self.token2id[type_tok])
+
+        parser = self._get_prov_frame_parser()
+        budget = max(16, self.max_seq_len - len(ids))
+        seq_tokens = parser.serialize_with_quota(
+            record,
+            subword_fn=self._subword_for_prov_frame,
+            max_seq_len=budget,
+        )
+        for tok in seq_tokens:
+            ids.append(self._token_to_id(tok))
+        return ids[: self.max_seq_len]
+
+    def tokenize_node(self, node_type: str, label_str: str) -> List[int]:
+        """Tokenize a node: [type_prefix] + domain_tokens / BPE_subwords or ProvFrame 5-slot tokens."""
         # Sanitize binary garbage before tokenization
         label_str = _BINARY_GARBAGE_RE.sub("", label_str).strip()
+
+        if self.mode == "prov_frame":
+            parser = self._get_prov_frame_parser()
+            rec = parser.parse(node_type, label_str)
+            return self.tokenize_prov_frame_record(rec)
 
         ids = []
 

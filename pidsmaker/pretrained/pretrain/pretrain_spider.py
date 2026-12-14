@@ -28,9 +28,14 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
         get_spider_encoder_config,
         build_gnn_distill_batch, build_edge_type_encoder,
         supervised_contrastive_loss, sce_loss,
+        soft_behavior_supcon_loss, directed_slot_sensitivity_loss,
+        out_of_rule_equiv_loss, compute_effective_rank,
+        validate_teacher_shortcut_guard,
         StudentSignatureHead, StudentClassHead, TeacherClassHead,
     )
-    from ..data.behavior_signatures import build_behavior_dataset, BehaviorLabelVocab
+    from ..data.behavior_signatures import (
+        build_behavior_dataset, build_instance_behavior_dataset, BehaviorLabelVocab,
+    )
     from ..data.entity_classes import classify_entity
 
     gc_cfg = spider_cfg.spider
@@ -55,6 +60,26 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
     gc_teacher_loss = getattr(gc_cfg, 'teacher_loss', 'contrastive')
     gc_teacher_data = getattr(gc_cfg, 'teacher_data', 'signature,gnn_emb')
     gc_student_only_mode = getattr(gc_cfg, 'student_only_mode', 'none')
+
+    # COMPASS V4 parameters (defaults preserve 100% legacy SPIDER-Orig behavior)
+    gc_pooling_mode = getattr(gc_cfg, 'pooling_mode', 'mean')
+    gc_gate_hidden_dim = int(getattr(gc_cfg, 'gate_hidden_dim', 0))
+    gc_behavior_sig_mode = getattr(gc_cfg, 'behavior_sig_mode', 'binary_merged')
+    gc_merge_cos_thresh = float(getattr(gc_cfg, 'instance_merge_cos_thresh', 0.95))
+    gc_max_clusters = int(getattr(gc_cfg, 'max_clusters_per_token_sig', 8))
+    gc_tau_beh = float(getattr(gc_cfg, 'soft_supcon_tau_beh', 0.25))
+    gc_sens_weight = float(getattr(gc_cfg, 'sens_weight', 0.0))
+    gc_equiv_weight = float(getattr(gc_cfg, 'equiv_weight', 0.0))
+    gc_margin_edit = float(getattr(gc_cfg, 'sens_margin_edit', 0.35))
+    gc_margin_proto = float(getattr(gc_cfg, 'sens_margin_proto', 0.50))
+    gc_proto_gamma = float(getattr(gc_cfg, 'sens_proto_gamma', 0.5))
+    gc_enforce_pure_gnn = bool(getattr(gc_cfg, 'enforce_pure_gnn_teacher', False))
+
+    validate_teacher_shortcut_guard(
+        teacher_data=gc_teacher_data,
+        behavior_sig_mode=gc_behavior_sig_mode,
+        enforce_pure_gnn_teacher=gc_enforce_pure_gnn,
+    )
 
     # ── Build or load tokenizer ────────────────────────────────────
     if spider_path:
@@ -88,58 +113,83 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
     with open(os.path.join(out_dir, "edge_type2idx.json"), "w") as f:
         json.dump(gnn_edge_type2idx, f)
 
-    # ── Build behavior dataset (for entity class assignment) ──────
-    log("Building behavior signatures for entity class assignment...")
-    label_to_signature, label_to_entities_raw, vocab = build_behavior_dataset(
-        sampler_pairs, combined_indexid2msg,
-        filter_noisy=gc_filter_noisy, min_signature_size=gc_min_sig_size,
-    )
-    log(f"Behavior signatures: {len(label_to_signature):,} unique entity labels")
-    vocab.save(os.path.join(out_dir, "behavior_vocab.txt"))
-
-    # ── Tokenize entities and assign entity class IDs ─────────────
-    if gc_filter_noisy:
-        from ..data.edge_filter import _is_noisy_file, _is_noisy_process
-
+    # ── Build behavior dataset (legacy binary_merged vs COMPASS instance_log_freq) ──
+    clean_parsing = getattr(tokenizer, "clean_parsing", False)
     label_to_entities = defaultdict(list)
-    for label_key, raw_entities in label_to_entities_raw.items():
-        ntype, nlabel = label_key
-        entity_ids = tokenizer.tokenize_node(ntype, nlabel)
-        if entity_ids:
-            for node_id, sidx in raw_entities:
-                label_to_entities[label_key].append((node_id, sidx, entity_ids))
-
-    # Post-tokenization dedup (same as behavior_cluster)
-    token_sig_to_label = {}
-    merged_count = 0
-    for label_key in list(label_to_entities.keys()):
-        entity_ids = label_to_entities[label_key][0][2]
-        token_sig = tuple(entity_ids)
-        if token_sig in token_sig_to_label:
-            canonical = token_sig_to_label[token_sig]
-            label_to_signature[canonical] = label_to_signature[canonical] | label_to_signature[label_key]
-            label_to_entities[canonical].extend(label_to_entities[label_key])
-            del label_to_entities[label_key]
-            del label_to_signature[label_key]
-            merged_count += 1
-        else:
-            token_sig_to_label[token_sig] = label_key
-
-    # Entity class IDs (~70 coarse functional classes)
     entity_class_to_id = {}
     label_to_entity_class_id = {}
-    for label_key in label_to_entities:
-        ntype, nlabel = label_key
-        ecls = classify_entity(ntype, nlabel)
-        if ecls not in entity_class_to_id:
-            entity_class_to_id[ecls] = len(entity_class_to_id)
-        label_to_entity_class_id[label_key] = entity_class_to_id[ecls]
-
-    # Pre-compute signature target vectors (binary multilabel)
     label_to_target = {}
-    for label_key, sig in label_to_signature.items():
-        if label_key in label_to_entities:
-            label_to_target[label_key] = vocab.signature_to_vector(sig)
+    key_to_raw_label = {}
+    merged_count = 0
+
+    if gc_behavior_sig_mode == "instance_log_freq":
+        log("Building instance-level 4-tuple log-frequency behavior dataset (O(N*K) centroid cap)...")
+        instances, vocab = build_instance_behavior_dataset(
+            sampler_pairs, combined_indexid2msg,
+            filter_noisy=gc_filter_noisy,
+            min_signature_size=gc_min_sig_size,
+            clean_parsing=clean_parsing,
+            merge_cos_thresh=gc_merge_cos_thresh,
+            max_clusters_per_token_sig=gc_max_clusters,
+            tokenizer=tokenizer,
+        )
+        vocab.save(os.path.join(out_dir, "behavior_vocab.txt"))
+        for idx_c, inst in enumerate(instances):
+            ntype, nlabel = inst["ntype"], inst["nlabel"]
+            entity_ids = tokenizer.tokenize_node(ntype, nlabel)
+            if not entity_ids:
+                continue
+            cluster_key = (ntype, nlabel, idx_c)
+            key_to_raw_label[cluster_key] = (ntype, nlabel)
+            for node_id, sidx in inst["members"]:
+                label_to_entities[cluster_key].append((node_id, sidx, entity_ids))
+            ecls = inst["core_role"]
+            if ecls not in entity_class_to_id:
+                entity_class_to_id[ecls] = len(entity_class_to_id)
+            label_to_entity_class_id[cluster_key] = entity_class_to_id[ecls]
+            label_to_target[cluster_key] = inst["log_sig_vec"]
+    else:
+        log("Building behavior signatures for entity class assignment...")
+        label_to_signature, label_to_entities_raw, vocab = build_behavior_dataset(
+            sampler_pairs, combined_indexid2msg,
+            filter_noisy=gc_filter_noisy, min_signature_size=gc_min_sig_size,
+        )
+        log(f"Behavior signatures: {len(label_to_signature):,} unique entity labels")
+        vocab.save(os.path.join(out_dir, "behavior_vocab.txt"))
+
+        for label_key, raw_entities in label_to_entities_raw.items():
+            ntype, nlabel = label_key
+            entity_ids = tokenizer.tokenize_node(ntype, nlabel)
+            if entity_ids:
+                for node_id, sidx in raw_entities:
+                    label_to_entities[label_key].append((node_id, sidx, entity_ids))
+
+        # Post-tokenization dedup (same as behavior_cluster)
+        token_sig_to_label = {}
+        for label_key in list(label_to_entities.keys()):
+            entity_ids = label_to_entities[label_key][0][2]
+            token_sig = tuple(entity_ids)
+            if token_sig in token_sig_to_label:
+                canonical = token_sig_to_label[token_sig]
+                label_to_signature[canonical] = label_to_signature[canonical] | label_to_signature[label_key]
+                label_to_entities[canonical].extend(label_to_entities[label_key])
+                del label_to_entities[label_key]
+                del label_to_signature[label_key]
+                merged_count += 1
+            else:
+                token_sig_to_label[token_sig] = label_key
+
+        for label_key in label_to_entities:
+            ntype, nlabel = label_key
+            key_to_raw_label[label_key] = (ntype, nlabel)
+            ecls = classify_entity(ntype, nlabel, clean_parsing=clean_parsing)
+            if ecls not in entity_class_to_id:
+                entity_class_to_id[ecls] = len(entity_class_to_id)
+            label_to_entity_class_id[label_key] = entity_class_to_id[ecls]
+
+        for label_key, sig in label_to_signature.items():
+            if label_key in label_to_entities:
+                label_to_target[label_key] = vocab.signature_to_vector(sig)
 
     n_entity_classes = len(entity_class_to_id)
     n_total = sum(len(v) for v in label_to_entities.values())
@@ -182,15 +232,21 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
     t5_hidden_dim = enc_config.d_model
     use_teacher = gc_student_only_mode == "none"
 
-    model = ProvenanceGNNCluster(enc_config, gc_hidden_dim).to(device)
-    log(f"Model: GNNCluster-{model_size} (T5 encoder H={t5_hidden_dim} → {gc_hidden_dim}d GNN space)")
+    model = ProvenanceGNNCluster(
+        enc_config,
+        gc_hidden_dim,
+        pooling_mode=gc_pooling_mode,
+        slot_delimiter_ids=getattr(tokenizer, "slot_delimiter_ids", None),
+        gate_hidden_dim=gc_gate_hidden_dim,
+    ).to(device)
+    log(f"Model: GNNCluster-{model_size} (T5 encoder H={t5_hidden_dim} → {gc_hidden_dim}d GNN space, pooling={gc_pooling_mode})")
     log(f"  Student params: {sum(p.numel() for p in model.parameters()):,}")
 
     # Student-only ablation heads
     student_sig_head = None
     student_cls_head = None
     if gc_student_only_mode == "student_signature":
-        student_sig_head = StudentSignatureHead(gc_hidden_dim, vocab.size).to(device)
+        student_sig_head = StudentSignatureHead(gc_hidden_dim, max(vocab.size, 1)).to(device)
         log(f"  Student-only ablation: predict signature ({vocab.size} labels)")
     elif gc_student_only_mode == "student_class":
         student_cls_head = StudentClassHead(gc_hidden_dim, n_entity_classes).to(device)
@@ -211,7 +267,7 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
             num_edge_types=max(len(gnn_edge_type2idx), 1),
             edge_emb_dim=gc_edge_emb_dim,
             hidden_dim=gc_hidden_dim,
-            num_labels=vocab.size,
+            num_labels=max(vocab.size, 1),
             proj_dim=gc_proj_dim,
             num_heads=gc_num_heads,
             teacher_data=gc_teacher_data,
@@ -343,7 +399,7 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
 
                     ema_teacher.eval()
                     with torch.no_grad():
-                        ema_embeddings = ema_teacher.mean_pool(ema_input_ids, ema_attn_mask)
+                        ema_embeddings = ema_teacher.pool_embeddings(ema_input_ids, ema_attn_mask)
                     for i, lbl in enumerate(all_labels_to_encode):
                         ema_cache[lbl] = ema_embeddings[i]
 
@@ -352,12 +408,14 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
             # ── Forward passes ────────────────────────────────────
             model.train()
 
-            # Student: T5 encoder → project to GNN space
+            # Student: T5 encoder → unified pool_embeddings() + projection
             out = model.modified_fwd(input_ids.to(device), attention_mask.to(device))
             t5_projected = out.projected  # [B, hidden_dim]
+            t5_pooled = out.pooled        # [B, t5_hidden_dim]
 
             valid_mask_cpu = valid_mask.cpu()
             valid_class_ids = entity_class_ids[valid_mask_cpu].to(device)
+            valid_label_keys = [batch_items[i][0] for i in range(B) if valid_mask_cpu[i]]
 
             if use_teacher:
                 # ── Teacher-student mode ──────────────────────────
@@ -366,19 +424,23 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
                     teacher_cls_head.train()
 
                 # Build signature vectors for valid entities
-                valid_label_keys = [batch_items[i][0] for i in range(B) if valid_mask_cpu[i]]
                 sig_vecs = torch.stack([label_to_target[lk] for lk in valid_label_keys]).to(device)
 
-                # GNN teacher: encode neighborhood + fuse
+                # GNN teacher: encode neighborhood (pure gnn_emb when COMPASS shortcut guard is active)
                 teacher_proj = gnn_teacher(
                     node_embeddings, edge_index, edge_types, center_idx,
                     signature_vectors=sig_vecs,
                 )
 
-                # L_teacher: SupCon or BCE on entity class
+                # L_teacher: Beh-SoftSupCon (COMPASS) or legacy SupCon / BCE
                 if gc_teacher_loss == "bce":
                     cls_logits = teacher_cls_head(teacher_proj)
                     supcon_loss = F.cross_entropy(cls_logits, valid_class_ids)
+                elif gc_behavior_sig_mode == "instance_log_freq":
+                    supcon_loss = soft_behavior_supcon_loss(
+                        teacher_proj, valid_class_ids, sig_vecs,
+                        temperature=gc_temperature, tau_beh=gc_tau_beh,
+                    )
                 else:
                     supcon_loss = supervised_contrastive_loss(
                         teacher_proj, valid_class_ids, temperature=gc_temperature,
@@ -393,8 +455,6 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
                 total_loss = gc_supcon_weight * supcon_loss + gc_distill_weight * distill_loss
             else:
                 # ── Student-only ablation modes ───────────────────
-                valid_label_keys = [batch_items[i][0] for i in range(B) if valid_mask_cpu[i]]
-
                 if gc_student_only_mode == "student_signature":
                     student_sig_head.train()
                     sig_logits = student_sig_head(t5_projected[valid_mask])
@@ -409,10 +469,51 @@ def pretrain_spider(cfg, spider_cfg, sampler_pairs, combined_indexid2msg, out_di
 
                 total_loss = supcon_loss
 
+            # ── COMPASS V4 compositional regularizers on unified pool_embeddings space ──
+            if (gc_sens_weight > 0.0 or gc_equiv_weight > 0.0) and getattr(tokenizer, "mode", "") == "prov_frame":
+                from ..data.slot_augment import sample_out_of_rule_paraphrase, sample_unbiased_slot_edit
+
+                pf_parser = tokenizer._get_prov_frame_parser()
+                aug_rng = random.Random(updates * 1009 + B)
+                edit_ids_list, syn_ids_list, oor_valid_flags = [], [], []
+                for lk in valid_label_keys:
+                    raw_nt, raw_lbl = key_to_raw_label.get(lk, (lk[0], lk[1]))
+                    rec = pf_parser.parse(raw_nt, raw_lbl)
+                    orig_ids = tokenizer.tokenize_prov_frame_record(rec)
+                    if gc_sens_weight > 0.0:
+                        edit_rec = sample_unbiased_slot_edit(rec, aug_rng)
+                        edit_ids_list.append(tokenizer.tokenize_prov_frame_record(edit_rec))
+                    if gc_equiv_weight > 0.0:
+                        syn_rec, changed = sample_out_of_rule_paraphrase(rec, aug_rng)
+                        syn_ids = tokenizer.tokenize_prov_frame_record(syn_rec) if changed else orig_ids
+                        syn_ids_list.append(syn_ids)
+                        oor_valid_flags.append(bool(changed and syn_ids != orig_ids))
+
+                z_valid_orig = t5_pooled[valid_mask]
+                if gc_sens_weight > 0.0 and edit_ids_list:
+                    e_ids, e_mask = pad_token_id_lists(edit_ids_list, tokenizer.pad_id, tokenizer.max_seq_len)
+                    z_edit = model.pool_embeddings(e_ids, e_mask)
+                    l_sens = directed_slot_sensitivity_loss(
+                        z_valid_orig, z_edit, valid_class_ids,
+                        margin_edit=gc_margin_edit, margin_proto=gc_margin_proto, proto_gamma=gc_proto_gamma,
+                    )
+                    total_loss = total_loss + gc_sens_weight * l_sens
+                if gc_equiv_weight > 0.0 and syn_ids_list and any(oor_valid_flags):
+                    s_ids, s_mask = pad_token_id_lists(syn_ids_list, tokenizer.pad_id, tokenizer.max_seq_len)
+                    z_syn = model.pool_embeddings(s_ids, s_mask)
+                    l_eq = out_of_rule_equiv_loss(
+                        z_valid_orig, z_syn, torch.tensor(oor_valid_flags, dtype=torch.bool, device=device)
+                    )
+                    total_loss = total_loss + gc_equiv_weight * l_eq
+
             total_loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             if gnn_teacher is not None:
-                torch.nn.utils.clip_grad_norm_(gnn_teacher.parameters(), 5.0)
+                gnn_grad_norm = float(torch.nn.utils.clip_grad_norm_(gnn_teacher.parameters(), 5.0))
+                if updates % 50 == 0:
+                    eff_rank = compute_effective_rank(teacher_proj)
+                    log(f"  [COMPASS monitor u={updates}] center_gnn_grad_norm={gnn_grad_norm:.4f}, "
+                        f"teacher_eff_rank={eff_rank:.2f}")
             opt.step()
             opt.zero_grad()
 

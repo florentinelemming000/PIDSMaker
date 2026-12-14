@@ -121,13 +121,102 @@ _PROC_BASENAME_CLASSES = {
 }
 
 
-def _extract_proc_basename(label_str: str) -> str:
+_CLEAN_SENSITIVE_FILE_DIR_RULES = (
+    # High-priority security-sensitive directories (override generic extension when clean_parsing=True)
+    ("/appdata/local/temp/", "tmp"),
+    ("/appdata/local/temp", "tmp"),
+    ("/windows/temp/", "tmp"),
+    ("/tmp/", "tmp"),
+    ("/var/tmp/", "tmp"),
+    ("/dev/shm/", "tmp"),
+    ("/appdata/roaming/", "user_persist"),
+    ("/startup/", "user_persist"),
+    ("/etc/cron", "user_persist"),
+    ("/var/spool/cron", "user_persist"),
+    ("/windows/system32/tasks/", "user_persist"),
+    ("/currentversion/run", "user_persist"),
+    ("/etc/shadow", "credential"),
+    ("/etc/passwd", "credential"),
+    ("/.ssh/", "credential"),
+    ("/windows/system32/config/sam", "credential"),
+    ("/windows/ntds/", "credential"),
+)
+
+_CLEAN_APP_INSTALL_PREFIXES = (
+    "/program files/",
+    "/program files (x86)/",
+    "/opt/",
+    "/applications/",
+)
+
+_CLEAN_OS_IMMUTABLE_PREFIXES = (
+    "/bin/",
+    "/sbin/",
+    "/usr/bin/",
+    "/usr/sbin/",
+    "/usr/libexec/",
+    "/windows/system32/",
+    "/windows/syswow64/",
+    "/windows/winsxs/",
+    "/winnt/system32/",
+)
+
+_CLEAN_UNTRUSTED_PROC_PREFIXES = (
+    "/tmp/",
+    "/var/tmp/",
+    "/dev/shm/",
+    "/appdata/local/temp/",
+    "/appdata/roaming/",
+    "/users/public/",
+    "/programdata/",
+    "/downloads/",
+    "/desktop/",
+    "/var/www/",
+    "/inetpub/",
+)
+
+
+def _norm_path_for_clean(raw: str) -> str:
+    p = raw.strip().replace('\\"', '"').strip('"').strip("'").replace("\\", "/")
+    if p.startswith("//?/"):
+        p = p[4:]
+    p = re.sub(r"/+", "/", p)
+    p = re.sub(r"^/device/harddiskvolume\d+", "", p, flags=re.IGNORECASE)
+    if len(p) >= 2 and p[1] == ":" and p[0].isalpha():
+        p = p[2:]
+    if not p.startswith("/") and "/" in p:
+        p = "/" + p
+    return p.lower()
+
+
+def _extract_proc_basename(label_str: str, clean_parsing: bool = False) -> str:
     """Extract the binary basename from a process label.
 
     Handles paths (/usr/bin/foo → foo), .exe suffix (cmd.exe → cmd),
     quoted paths with spaces ("C:/Program Files/foo.exe" → foo),
     and the "subject" type prefix.
     """
+    if clean_parsing:
+        from .canonical_tokens import sanitize_raw_label, split_os_command_tokens
+
+        cleaned, _ = sanitize_raw_label(label_str)
+        toks = split_os_command_tokens(cleaned)
+        if toks and toks[0].lower() == "subject":
+            toks = toks[1:]
+        while toks and toks[0].lower() == "none":
+            toks = toks[1:]
+        if not toks:
+            return ""
+        first = toks[0].replace("\\", "/")
+        if first.startswith("//?/"):
+            first = first[4:]
+        first = re.sub(r"^/device/harddiskvolume\d+/", "/", first, flags=re.IGNORECASE)
+        if "/" in first:
+            first = first.rsplit("/", 1)[-1]
+        if first.lower().endswith(".exe"):
+            first = first[:-4]
+        return first
+
     s = label_str
     # Strip "subject" prefix
     if s.startswith("subject "):
@@ -155,7 +244,7 @@ def _extract_proc_basename(label_str: str) -> str:
     return first
 
 
-def classify_proc(label_str: str) -> str:
+def classify_proc(label_str: str, clean_parsing: bool = False) -> str:
     """Classify a process entity by its command line / binary name.
 
     Priority:
@@ -164,42 +253,82 @@ def classify_proc(label_str: str) -> str:
     3. Path-based fallback (known bin directories → "binary")
     4. Pattern-based fallback (Windows .exe, Android packages, apt-*/dpkg-*)
 
+    When ``clean_parsing=True`` (SPIDER-Clean):
+      - Strips 'None' placeholders and parses Win32/POSIX quoted paths with spaces
+      - Performs case-insensitive matching
+      - Removes the buggy ``.exe -> win_system`` catch-all fallback, assigning
+        unrecognized executables to ``app_binary`` (install dirs) or
+        ``untrusted_exec`` (writable/temp/unknown origins).
+
     Returns a plain class name or "unknown" if no match.
     """
-    cat_token = match_proc_category(label_str)
+    cat_token = match_proc_category(label_str, clean_parsing=clean_parsing)
     if cat_token is not None:
         return _cat_token_to_class(cat_token)
 
     # Basename lookup for common commands not in canonical_tokens
-    basename = _extract_proc_basename(label_str)
+    basename = _extract_proc_basename(label_str, clean_parsing=clean_parsing)
+    basename_lookup = basename.lower() if clean_parsing else basename
     if basename in _PROC_BASENAME_CLASSES:
         return _PROC_BASENAME_CLASSES[basename]
+    if clean_parsing and basename_lookup in _PROC_BASENAME_CLASSES:
+        return _PROC_BASENAME_CLASSES[basename_lookup]
 
     # Prefix-based matching
-    if basename.startswith(("apt-", "dpkg-")):
+    if basename_lookup.startswith(("apt-", "dpkg-")):
         return "pkgmgr"
 
     # Truncated daemon names: "sshd:" → ssh, "systemd-journal" → init
-    # Strip trailing ":" and check known prefixes against PROC_CATEGORIES
-    basename_clean = basename.rstrip(":")
+    basename_clean = basename_lookup.rstrip(":") if clean_parsing else basename.rstrip(":")
     if basename_clean in PROC_CATEGORIES:
         return _cat_token_to_class(PROC_CATEGORIES[basename_clean])
     # systemd-* variants (systemd-journald, systemd-networkd, systemd-resolved, etc.)
-    if basename.startswith("systemd-") or basename.startswith("systemd:"):
+    if basename_lookup.startswith("systemd-") or basename_lookup.startswith("systemd:"):
         return "init"
     # Android system:* processes
-    if basename.startswith("system:"):
+    if basename_lookup.startswith("system:"):
         return "android_sys"
 
     # Versioned interpreters: python2.7, python3.6, perl5.30, ruby2.7, etc.
-    # PROC_CATEGORIES has "python", "python3", "perl", "ruby" but not versioned variants.
-    import re as _re
-    if _re.match(r'^(python|perl|ruby|php|lua|node)\d', basename):
-        base = _re.match(r'^(python|perl|ruby|php|lua|node)', basename).group(1)
+    m_interp = re.match(r"^(python|perl|ruby|php|lua|node)\d", basename_lookup)
+    if m_interp:
+        base = m_interp.group(1)
         if base in PROC_CATEGORIES:
             return _cat_token_to_class(PROC_CATEGORIES[base])
 
-    # Path-based fallback: processes from known binary directories
+    if clean_parsing:
+        from .canonical_tokens import sanitize_raw_label, split_os_command_tokens
+
+        cleaned, _ = sanitize_raw_label(label_str)
+        toks = split_os_command_tokens(cleaned)
+        if toks and toks[0].lower() == "subject":
+            toks = toks[1:]
+        while toks and toks[0].lower() == "none":
+            toks = toks[1:]
+
+        if basename_lookup.startswith(("android.", "com.android.", "com.google.")):
+            return "android_sys"
+        if "firefox" in basename_lookup or "chromium" in basename_lookup:
+            return "browser"
+
+        if toks:
+            norm_first = _norm_path_for_clean(toks[0])
+            if any(p in norm_first for p in _CLEAN_UNTRUSTED_PROC_PREFIXES):
+                return "untrusted_exec"
+            if any(p in norm_first for p in _CLEAN_APP_INSTALL_PREFIXES):
+                return "app_binary"
+            if any(norm_first.startswith(p) or p in norm_first for p in _CLEAN_OS_IMMUTABLE_PREFIXES):
+                return "binary"
+            # Unrecognized .exe outside system/install dirs is never win_system
+            if toks[0].lower().endswith(".exe"):
+                return "untrusted_exec"
+
+        if basename and basename[0].isalpha() and all(c.isalnum() or c in "-_." for c in basename):
+            # Bare unrecognized binary name without trusted OS path
+            return "untrusted_exec"
+        return "unknown"
+
+    # Legacy path-based fallback: processes from known binary directories
     parts = label_str.split()
     if parts and parts[0] == "subject":
         parts = parts[1:]
@@ -209,7 +338,7 @@ def classify_proc(label_str: str) -> str:
             if first.startswith(bin_dir):
                 return "binary"
 
-    # Windows .exe processes
+    # Legacy Windows .exe processes (intentionally preserved when clean_parsing=False)
     if ".exe" in label_str.lower():
         return "win_system"
 
@@ -295,14 +424,58 @@ _FILE_EXT_CLASSES = {
 }
 
 
-def classify_file(label_str: str) -> str:
+def classify_file(label_str: str, clean_parsing: bool = False) -> str:
     """Classify a file entity by its path.
 
-    Extension first — a .docx is a document whether it's in /home/, /tmp/,
-    or /var/www/. Path only matters for extensionless files and dotfiles.
+    When ``clean_parsing=False`` (legacy): extension wins first, then case-sensitive path prefix.
+    When ``clean_parsing=True`` (SPIDER-Clean):
+      - Strips None placeholders, quotes, Windows device prefixes, and normalizes slashes/case
+      - Security-sensitive directories (/tmp, AppData\\Local\\Temp, AppData\\Roaming, cron, Run keys,
+        credential stores) take priority over generic extensions.
 
     Returns a plain class name or "unknown".
     """
+    if clean_parsing:
+        from .canonical_tokens import sanitize_raw_label, split_os_command_tokens
+
+        cleaned, _ = sanitize_raw_label(label_str)
+        toks = split_os_command_tokens(cleaned)
+        if toks and toks[0].lower() == "file":
+            toks = toks[1:]
+        while toks and toks[0].lower() == "none":
+            toks = toks[1:]
+        if not toks:
+            return "unknown"
+        norm_path = _norm_path_for_clean(toks[0])
+
+        # Security-sensitive directory rules override generic extensions
+        for pat, cls_name in _CLEAN_SENSITIVE_FILE_DIR_RULES:
+            if pat in norm_path:
+                return cls_name
+
+        # Extension check
+        _, ext = os.path.splitext(norm_path)
+        ext_lower = ext.lower()
+        if ext_lower in _FILE_EXT_CLASSES:
+            return _FILE_EXT_CLASSES[ext_lower]
+
+        # Case-insensitive most-specific directory match
+        best_match = None
+        best_len = -1
+        best_pos = -1
+        for pattern, category in _FILE_DIR_SORTED:
+            pat_lower = pattern.lower()
+            if pat_lower in norm_path:
+                plen = len(pat_lower)
+                pos = norm_path.rfind(pat_lower)
+                if plen > best_len or (plen == best_len and pos > best_pos):
+                    best_match = category
+                    best_len = plen
+                    best_pos = pos
+        if best_match is not None:
+            return _cat_token_to_class(best_match)
+        return "unknown"
+
     parts = label_str.split()
     if parts and parts[0] == "file":
         parts = parts[1:]
@@ -367,7 +540,7 @@ _SOCK_PORT_CLASSES.update({
 })
 
 
-def classify_sock(label_str: str) -> str:
+def classify_sock(label_str: str, clean_parsing: bool = False) -> str:
     """Classify a socket entity by its IP/port tuple.
 
     Parses the label for port numbers and classifies by well-known port.
@@ -383,6 +556,20 @@ def classify_sock(label_str: str) -> str:
     # Collect all port-like integers
     ports = []
     for token in parts:
+        # Handle src:port->dst:port before plain IP:port when clean_parsing=True
+        if clean_parsing and "->" in token:
+            for endpoint in token.split("->"):
+                endpoint = endpoint.strip()
+                if ":" in endpoint and not endpoint.startswith("0000:"):
+                    sub = endpoint.rsplit(":", 1)[-1]
+                    try:
+                        p = int(sub)
+                        if 1 <= p <= 65535:
+                            ports.append(p)
+                    except ValueError:
+                        pass
+            continue
+
         # Handle IP:port format
         if ":" in token and not token.startswith("0000:"):
             for sub in token.split(":"):
@@ -410,9 +597,6 @@ def classify_sock(label_str: str) -> str:
                 pass
 
     # Classify by the well-known port (the service side).
-    # In a socket like "10.0.0.1 58425 192.168.1.1 80", port 80 is the
-    # service — port 58425 is ephemeral.  If multiple well-known ports
-    # exist (shouldn't happen), pick the lowest (most specific service).
     known = sorted([p for p in ports if p in _SOCK_PORT_CLASSES])
     if known:
         return _SOCK_PORT_CLASSES[known[0]]
@@ -439,22 +623,23 @@ def classify_sock(label_str: str) -> str:
 # ═══════════════════════════════════════════════════════════════════════════
 
 @functools.lru_cache(maxsize=None)
-def classify_entity(node_type: str, label_str: str) -> str:
+def classify_entity(node_type: str, label_str: str, clean_parsing: bool = False) -> str:
     """Classify any entity by its type and label.
 
     Args:
         node_type: "subject", "file", or "netflow"
         label_str: the raw label string from indexid2msg
+        clean_parsing: if True, apply SPIDER-Clean lexical fixes
 
     Returns:
         A plain string class name (e.g. "webserver", "log_system", "port_ssh").
     """
     if node_type == "subject":
-        cls = classify_proc(label_str)
+        cls = classify_proc(label_str, clean_parsing=clean_parsing)
     elif node_type == "file":
-        cls = classify_file(label_str)
+        cls = classify_file(label_str, clean_parsing=clean_parsing)
     elif node_type == "netflow":
-        cls = classify_sock(label_str)
+        cls = classify_sock(label_str, clean_parsing=clean_parsing)
     else:
         cls = "unknown"
     return _CLASS_MERGE.get(cls, cls)
@@ -471,6 +656,9 @@ def get_all_entity_classes():
     classes.update({_cat_token_to_class(f"[{v.strip('[]')}]") for v in _SOCK_PORT_CLASSES.values()})
     # Extension-based file classes
     classes.update(set(_FILE_EXT_CLASSES.values()))
-    # Range buckets + special
-    classes.update({"port_low", "port_reg", "port_eph", "unix_socket", "unknown"})
+    # SPIDER-Clean classes + range buckets + special
+    classes.update({
+        "untrusted_exec", "app_binary", "user_persist",
+        "port_low", "port_reg", "port_eph", "unix_socket", "unknown",
+    })
     return sorted(classes)

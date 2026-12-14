@@ -6,6 +6,7 @@ import wandb
 
 from pidsmaker.detection.evaluation_methods.evaluation_utils import classifier_evaluation
 from pidsmaker.triage.tracing_methods import (
+    citeprov_triage,
     depimpact,
     ocrapt_subgraph,
 )
@@ -88,6 +89,16 @@ def main(cfg):
         stats = ocrapt_subgraph.main(cfg)
         log("==" * 20)
         log("OCR-APT subgraph triage (2-hop-relaxed node evaluation):")
+        for k, v in stats.items():
+            log(f"{k}: {v}")
+        log("==" * 20)
+        wandb.log({"tracing_" + k: v for k, v in stats.items()})
+        return
+
+    if cfg.triage.used_method == "citeprov":
+        stats = citeprov_triage.main(cfg)
+        log("==" * 20)
+        log("CiteProv tiered de-lex causal triage:")
         for k, v in stats.items():
             log(f"{k}: {v}")
         log("==" * 20)
