@@ -32,10 +32,11 @@
 
 | 文件路径 | 改动类型 | 精确规格 |
 | :--- | :---: | :--- |
-| [`pidsmaker/config/config.py`](../../pidsmaker/config/config.py) | 修改 | 1. **L739-750 (`featurization.pretrained.model_type`)**：在 `OR([...])` 新增 `"codebert_pretrained"`, `"roberta_pretrained"`。<br>2. **L810-832 (`featurization.pretrained.spider`)** 新增配置键（默认值保持向后兼容）：<br>   - `pooling_mode: Arg(str, vals=OR(["mean", "role_gated"]))`（默认 `"mean"`）<br>   - `behavior_sig_mode: Arg(str, vals=OR(["binary_merged", "instance_log_freq"]))`（默认 `"binary_merged"`）<br>   - `instance_merge_cos_thresh: Arg(float)`（默认 `0.95`）<br>   - `soft_supcon_tau_beh: Arg(float)`（默认 `0.25`）<br>   - `sens_weight: Arg(float)`（默认 `0.0`，`compass.yml` 置 `0.2`）<br>   - `equiv_weight: Arg(float)`（默认 `0.0`，`compass.yml` 置 `0.2`）<br>   - `sens_margin_edit: Arg(float)`（默认 `0.35`）<br>   - `sens_margin_proto: Arg(float)`（默认 `0.50`）<br>   - `sens_proto_gamma: Arg(float)`（默认 `0.5`）<br>   - `enforce_pure_gnn_teacher: Arg(bool)`（默认 `False`；设为 `True` 时若 `teacher_data` 含 `"signature"` 且 `behavior_sig_mode=="instance_log_freq"` 立即抛 `ValueError` 阻断 Input-Target 捷径）<br>3. **L978-984 (`featurization.tokenization.bpe`)**：<br>   - `mode` 扩展为 `OR(["domain_bpe", "bpe_only", "prov_frame", "prov_frame_symbolic"])`<br>   - 新增 `clean_parsing: Arg(bool)`（默认 `False`）<br>4. **L1661-1668 (`feat_inference.rename_attack`)** 新增：<br>   - `attack_mode: Arg(str, vals=OR(["v1a_rename", "v1b_sys_lotl", "v2_padding", "v3_alias_obfusc"]))`（默认 `"v1a_rename"`）<br>   - `padding_flags_count: Arg(int)`（默认 `0`，支持 `5 / 10 / 20`）<br>   - `sys_lotl_host_binary: Arg(str)`（默认 `"powershell.exe"`，供 `v1b_sys_lotl` 强制 `R2=OS_IMMUTABLE_SYS`）<br>5. **L2043-2069 (`triage`)**：<br>   - `used_method` 扩展为 `OR(["depimpact", "ocrapt_subgraph", "citeprov"])`<br>   - 新增 `citeprov` 子块：`delex_mode: OR(["bare", "xml_tag", "full_delex", "tiered_delex"])`, `llm_endpoint: Arg(str)`, `llm_model: Arg(str)`, `idf_prune_percentile: Arg(float)`, `enforce_time_monotonic: Arg(bool)`, `max_subgraph_edges: Arg(int)`。 |
+| [`pidsmaker/config/config.py`](../../pidsmaker/config/config.py) | 修改 | 1. **L739-750 (`featurization.pretrained.model_type`)**：在 `OR([...])` 新增 `"codebert_pretrained"`, `"roberta_pretrained"`。<br>2. **L810-832 (`featurization.pretrained.spider`)** 新增配置键（默认值保持向后兼容）：<br>   - `pooling_mode: Arg(str, vals=OR(["mean", "role_gated"]))`（默认 `"mean"`）<br>   - `gate_hidden_dim: Arg(int)`（默认 `0`，表示瓶颈维度 `max(32, hidden_dim // 4)`，`H=256` 时为 `64`）<br>   - `behavior_sig_mode: Arg(str, vals=OR(["binary_merged", "instance_log_freq"]))`（默认 `"binary_merged"`）<br>   - `instance_merge_cos_thresh: Arg(float)`（默认 `0.95`）<br>   - `max_clusters_per_token_sig: Arg(int)`（默认 `8`，在线贪心质心法将单 `token_sig` 去重复杂度锁死为 $O(N \cdot K)$ 防 $O(N^2)$ 卡死）<br>   - `soft_supcon_tau_beh: Arg(float)`（默认 `0.25`）<br>   - `sens_weight: Arg(float)`（默认 `0.0`，`compass.yml` 置 `0.2`）<br>   - `equiv_weight: Arg(float)`（默认 `0.0`，`compass.yml` 置 `0.2`）<br>   - `sens_margin_edit: Arg(float)`（默认 `0.35`）<br>   - `sens_margin_proto: Arg(float)`（默认 `0.50`）<br>   - `sens_proto_gamma: Arg(float)`（默认 `0.5`）<br>   - `enforce_pure_gnn_teacher: Arg(bool)`（默认 `False`；设为 `True` 时若 `teacher_data` 含 `"signature"` 且 `behavior_sig_mode=="instance_log_freq"` 立即抛 `ValueError` 阻断 Input-Target 捷径）<br>3. **L978-984 (`featurization.tokenization.bpe`)**：<br>   - `mode` 扩展为 `OR(["domain_bpe", "bpe_only", "prov_frame", "prov_frame_symbolic"])`<br>   - 新增 `clean_parsing: Arg(bool)`（默认 `False`）<br>4. **L1661-1668 (`feat_inference.rename_attack`)** 新增：<br>   - `attack_mode: Arg(str, vals=OR(["v1a_rename", "v1b_sys_lotl", "v2_padding", "v3_alias_obfusc"]))`（默认 `"v1a_rename"`）<br>   - `padding_flags_count: Arg(int)`（默认 `0`，支持 `5 / 10 / 20`）<br>   - `sys_lotl_host_binary: Arg(str)`（默认 `"powershell.exe"`，供 `v1b_sys_lotl` 强制 `R2=OS_IMMUTABLE_SYS`）<br>5. **L2043-2069 (`triage`)**：<br>   - `used_method` 扩展为 `OR(["depimpact", "ocrapt_subgraph", "citeprov"])`<br>   - 新增 `citeprov` 子块：`delex_mode: OR(["bare", "xml_tag", "full_delex", "tiered_delex"])`, `llm_endpoint: Arg(str)`, `llm_model: Arg(str)`, `idf_prune_percentile: Arg(float)`, `enforce_time_monotonic: Arg(bool)`, `max_subgraph_edges: Arg(int)`。 |
 | [`pidsmaker/config/pipeline.py`](../../pidsmaker/config/pipeline.py) | 修改 | L1242 处同步注册 `elif method in ("ocrapt_subgraph", "citeprov"):` 校验依赖 `evaluation.used_method == "node_evaluation"`。 |
-| `config/pretrained/spider_clean.yml` | 新增 | `SPIDER-Clean` 隔离基线配置：`clean_parsing: True`, `mode: domain_bpe`, `max_seq_len: 128`, `pretrain_datasets: PROVENANCE_BENIGN,TRACE_E3,FIVEDIRECTIONS_E3`, `pooling_mode: mean`。 |
-| `config/pretrained/compass.yml` | 新增 | `COMPASS (V4)` 全量定稿配置：`clean_parsing: True`, `mode: prov_frame`, `max_seq_len: 128`, `pooling_mode: role_gated`, `behavior_sig_mode: instance_log_freq`, `teacher_data: gnn_emb`, `enforce_pure_gnn_teacher: True`, `soft_supcon_tau_beh: 0.25`, `sens_weight: 0.2`, `equiv_weight: 0.2`, `sens_margin_edit: 0.35`, `sens_margin_proto: 0.50`, `pretrain_datasets: PROVENANCE_BENIGN,TRACE_E3,FIVEDIRECTIONS_E3`。 |
+| `config/pretrained/spider_clean.yml` | 新增 | `SPIDER-Clean` 隔离基线配置（Table 5 消融 2）：`clean_parsing: True`, `mode: domain_bpe`, **`max_seq_len: 60`**（严格与 [`pretrained.yml:21`](../../config/pretrained/pretrained.yml#L21) 保持一致，避免与消融 3 撞车）, `pretrain_datasets: PROVENANCE_BENIGN,TRACE_E3,FIVEDIRECTIONS_E3`, `pooling_mode: mean`。 |
+| `config/pretrained/spider_clean_flat128.yml` | 新增 | Table 5 消融 3 独立配置（`Flat-BPE-128`）：继承 `spider_clean.yml` 并将 `max_seq_len` 扩容至 `128`，干净剥离“60 $\to$ 128 长度扩容”的单独收益。 |
+| `config/pretrained/compass.yml` | 新增 | `COMPASS (V4)` 全量定稿配置：`clean_parsing: True`, `mode: prov_frame`, `max_seq_len: 128`, `pooling_mode: role_gated`, `gate_hidden_dim: 0`, `behavior_sig_mode: instance_log_freq`, `max_clusters_per_token_sig: 8`, `teacher_data: gnn_emb`, `enforce_pure_gnn_teacher: True`, `soft_supcon_tau_beh: 0.25`, `sens_weight: 0.2`, `equiv_weight: 0.2`, `sens_margin_edit: 0.35`, `sens_margin_proto: 0.50`, `pretrain_datasets: PROVENANCE_BENIGN,TRACE_E3,FIVEDIRECTIONS_E3`。 |
 
 ---
 
@@ -171,8 +172,11 @@
   class RoleGatedSlotPooling(nn.Module):
       def __init__(self, hidden_dim: int, num_slots: int = 5,
                    slot_delimiter_ids: Optional[List[int]] = None,
+                   gate_hidden_dim: int = 0,
                    eps: float = 1e-6) -> None:
-          """新增参数量: W1 (5H+5 -> H) + W2 (H -> 5) + LayerNorm(H)；H=256 时约 0.33M，H=128 时约 0.08M（整网 <8M）。
+          """瓶颈门控维度 g = gate_hidden_dim if gate_hidden_dim > 0 else max(32, hidden_dim // 4)。
+          新增参数量: W1 (5H+5 -> g) + W2 (g -> 5) + LayerNorm(H)；
+          H=256 (g=64) 时仅约 0.083M（整网 ~5.3M，严格 <6M）；H=128 (g=32) 时仅约 0.021M。
           slot_delimiter_ids 注册为 persistent=True 的 LongTensor buffer [5]，确保 weights_only=True 完整恢复。"""
 
       def compute_slot_masks(
@@ -206,7 +210,8 @@
   class ProvenanceGNNDistill(nn.Module):
       def __init__(self, config: T5Config, gnn_hidden_dim: int,
                    pooling_mode: str = "mean",
-                   slot_delimiter_ids: Optional[List[int]] = None) -> None: ...
+                   slot_delimiter_ids: Optional[List[int]] = None,
+                   gate_hidden_dim: int = 0) -> None: ...
 
       def pool_embeddings(
           self,
@@ -235,9 +240,11 @@
   5. 下游全图推理：[`feat_inference_pretrained.py:145-153,1697-1706`](../../pidsmaker/featurization/feat_inference_methods/feat_inference_pretrained.py#L1697-L1706) $\to$ `bert.pool_embeddings(...)`（取代外部硬编码平均池化！）
 
 #### 3.2 [`pidsmaker/pretrained/data/behavior_signatures.py`](../../pidsmaker/pretrained/data/behavior_signatures.py)
-- **新增实例级 L2 归一化对数频次行为签名**：
+- **新增实例级 L2 归一化对数频次行为签名（严格保持 4 元 `BehaviorLabel` + $O(N \cdot K)$ 在线贪心质心护栏）**：
   ```python
-  BehaviorCountSignature = Dict[Tuple[str, str, str], int]  # (direction, edge_type, neighbor_canonical_class) -> count
+  # 严格复用现网 behavior_signatures.py:35 定义的 4 元行为标签，防 file:executable 与 subject:executable 碰撞！
+  # BehaviorLabel = Tuple[str, str, str, str]  # (direction, event_type, neighbor_node_type, neighbor_class)
+  BehaviorCountSignature = Dict[BehaviorLabel, int]
 
   def extract_count_signature_from_neighborhood(
       center_node: str, edges: List[Tuple[str, str, str]], indexid2msg: dict, clean_parsing: bool = False
@@ -258,11 +265,14 @@
       min_signature_size: int = 2,
       clean_parsing: bool = True,
       merge_cos_thresh: float = 0.95,
+      max_clusters_per_token_sig: int = 8,
   ) -> Tuple[List[Dict[str, Any]], BehaviorLabelVocab]:
-      """实例级行为数据集构建器（修复 pretrain_spider.py:113-126 粗暴按 token_sig 合并抹平差异的缺陷）：
-      1) 先对每个实体实例计算 BehaviorCountSignature 与 L2 归一化 log1p 向量；
-      2) 仅合并满足 (token_sig 相同 AND cosine(v_i, v_j) > merge_cos_thresh) 的近重复实例；
-      3) 返回 instances 列表，每项含 {'node_id', 'sampler_idx', 'ntype', 'nlabel', 'core_role', 'log_sig_vec'}。"""
+      """实例级行为数据集构建器（修复 pretrain_spider.py:113-126 粗暴按 token_sig 合并抹平差异的缺陷，同时严防高频节点 O(N^2) 退化）：
+      1) 先对每个实体实例计算 4 元 BehaviorCountSignature 与 L2 归一化 log1p 向量；
+      2) 按 token_sig 分桶执行在线贪心质心聚类（每桶至多 K = max_clusters_per_token_sig 个 L2 归一化运行质心，复杂度严格 O(N * K)）：
+         - 若 max_k cos(v_i, centroid_k) > merge_cos_thresh：合入该质心并在线更新均值；
+         - 否则若当前桶质心数 < K：新建质心簇；若已达 K 上限：合入最相似质心；
+      3) 返回簇代表实例列表，每项含 {'node_id', 'sampler_idx', 'ntype', 'nlabel', 'core_role', 'log_sig_vec', 'cluster_size'}。"""
   ```
 
 #### 3.3 [`pidsmaker/pretrained/models/spider.py`](../../pidsmaker/pretrained/models/spider.py)
@@ -442,15 +452,17 @@
     1. `test_forward_fill_slot_masks_exact`：构造含变长槽位、乱序/缺失某槽位、以及含 PAD 的 batch，验证 `RoleGatedSlotPooling.compute_slot_masks` 精确隔离 `[SLOT_k]` 定界符本身与内容 token，零错位。
     2. `test_five_path_pooling_bitwise_equivalence`：固定随机种子与 `eval()`，断言同一 batch 通过 ① `model.pool_embeddings()`、② `model.modified_fwd(skip_cls=False).pooled`、③ `model.mean_pool()`（EMA 路径）、④ `pretrain_common` kNN 抽取函数、⑤ `feat_inference_pretrained._embed_labels` 得到的向量**最大绝对误差 `< 1e-6`**！
     3. `test_teacher_shortcut_guard_raises`：构造 `enforce_pure_gnn_teacher=True` 且 `teacher_data="signature,gnn_emb"` 时断言立即抛出 `ValueError`；验证 `teacher_data="gnn_emb"` 下 `GNNClusterTeacher.forward` 输出对传入 `signature_vectors` 的扰动**梯度严格为 0 且输出逐 bit 不变**（物理证明无 Input-Target 捷径！）。
-    4. `test_instance_log_freq_preserves_burst_and_behavior_variance`：构造两个完全相同 `(ntype, nlabel)` 但行为频次迥异的节点实例（1 次读取 vs. 500 次外连），验证 `build_instance_behavior_dataset` 不将其错误合并（`cos <= 0.95`），而近重复实例（`cos > 0.95`）正常合并去重。
-    5. `test_soft_behavior_supcon_monotonicity_and_grad`：验证行为相似度高（`cos > tau_beh`）的同 `CORE_ROLE` 对获正权拉近、低相似对权重为 0（不强行拉近 LotL 与正常运维），且反向传播对 `center_gnn` 产生有限非零梯度、`compute_effective_rank > 1.0`。
-    6. `test_directed_sens_and_oor_equiv_losses`：验证 `directed_slot_sensitivity_loss` 同时惩罚“位移不足 `< m_edit`”与“逼近异类原型 `> m_proto`”；验证 `sample_out_of_rule_paraphrase` 在 `len(R4) >= 2` 时保证 `tokenizer.tokenize_node(orig) != tokenizer.tokenize_node(syn)` 从而使 `out_of_rule_equiv_loss` 产生**非零梯度**！
+    4. `test_instance_log_freq_preserves_burst_and_4tuple_no_collision`：构造两个完全相同 `(ntype, nlabel)` 但行为频次迥异的节点实例（1 次读取 vs. 500 次外连），验证 `build_instance_behavior_dataset` 不将其错误合并（`cos <= 0.95`）；同时构造 `("OUT", "EVENT_READ", "file", "executable")` 与 `("OUT", "EVENT_READ", "subject", "executable")` 断言 4 元行为键在 `BehaviorLabelVocab` 中严格互不碰撞。
+    5. `test_instance_online_centroid_cap_o_nk_scalability`：构造 $N = 2{,}000$ 条共享同一 `token_sig` 的高频实例，断言 `max_clusters_per_token_sig=8` 下生成簇数 $\le 8$ 且单核 CPU 运行耗时 `< 0.2s`（彻底杜绝 $O(N^2)$ 卡死）。
+    6. `test_role_gated_pooling_bottleneck_param_budget`：断言 `RoleGatedSlotPooling(hidden_dim=256)` 默认瓶颈维度 `g=64` 的总参数量严格 `< 100,000`（实测 ~83K，与 V4 论文口径 `~0.08M` 精确一致）。
+    7. `test_soft_behavior_supcon_monotonicity_and_grad`：验证行为相似度高（`cos > tau_beh`）的同 `CORE_ROLE` 对获正权拉近、低相似对权重为 0（不强行拉近 LotL 与正常运维），且反向传播对 `center_gnn` 产生有限非零梯度、`compute_effective_rank > 1.0`。
+    8. `test_directed_sens_and_oor_equiv_losses`：验证 `directed_slot_sensitivity_loss` 同时惩罚“位移不足 `< m_edit`”与“逼近异类原型 `> m_proto`”；验证 `sample_out_of_rule_paraphrase` 在 `len(R4) >= 2` 时保证 `tokenizer.tokenize_node(orig) != tokenizer.tokenize_node(syn)` 从而使 `out_of_rule_equiv_loss` 产生**非零梯度**！
   - **边界与回退测试（Boundary & Fallback）**：
-    7. `test_role_gated_pooling_fallback_on_flat_bpe`：向启用 `RoleGatedSlotPooling` 的模型输入不含任何 `[SLOT_*]` 的 `Flat-BPE-128` 序列，断言**自动回退至标准掩码平均池化**，输出无零向量/无 NaN，且与手工掩码平均差值 `< 1e-6`。
-    8. `test_zero_positive_batch_no_nan`：当整个 batch 内所有样本 `W_ij^+ == 0` 或 `oor_valid_mask` 全为 `False` 时，损失返回 `0.0` 且无 `NaN`/`Inf`。
-    9. `test_checkpoint_weights_only_and_legacy_compat`：保存并 `torch.load(..., weights_only=True)` 重新加载 `COMPASS` 权重后前向完全一致；用无 `role_pooler.*` 键的旧 `SPIDER-Orig` state_dict 加载仍可正常回退 `pooling_mode="mean"` 推理。
+    9. `test_role_gated_pooling_fallback_on_flat_bpe`：向启用 `RoleGatedSlotPooling` 的模型输入不含任何 `[SLOT_*]` 的 `Flat-BPE-128` 序列，断言**自动回退至标准掩码平均池化**，输出无零向量/无 NaN，且与手工掩码平均差值 `< 1e-6`。
+    10. `test_zero_positive_batch_no_nan`：当整个 batch 内所有样本 `W_ij^+ == 0` 或 `oor_valid_mask` 全为 `False` 时，损失返回 `0.0` 且无 `NaN`/`Inf`。
+    11. `test_checkpoint_weights_only_and_legacy_compat`：保存并 `torch.load(..., weights_only=True)` 重新加载 `COMPASS` 权重后前向完全一致；用无 `role_pooler.*` 键的旧 `SPIDER-Orig` state_dict 加载仍可正常回退 `pooling_mode="mean"` 推理。
   - **蜕变测试（Metamorphic）**：
-    10. `test_unbiased_slot_edit_never_uses_attack_blacklist`：对 200 条良性样本调用 `sample_unbiased_slot_edit`，验证修改槽位在 `{2, 3, 5}` 上近似均匀分布（卡方检验不偏斜），且每次输出与原记录严格不同。
+    12. `test_unbiased_slot_edit_never_uses_attack_blacklist`：对 200 条良性样本调用 `sample_unbiased_slot_edit`，验证修改槽位在 `{2, 3, 5}` 上近似均匀分布（卡方检验不偏斜），且每次输出与原记录严格不同。
 - **运行门禁**：`pytest -v tests/test_compass_encoder_and_losses.py`
 
 ---
@@ -489,7 +501,7 @@
 - **端到端冒烟用例清单**：
   1. `test_compass_pretrain_save_reload_infer_cpu_smoke`：在合成跨 OS 微图（含 `Subject/FileObject/NetFlowObject` 与 `None`/引号路径/LotL 样本）上，以 `config/pretrained/compass.yml` 微缩超参（`model_size="tiny"`, `pretrain_tokens=2048`, `batch_size=8`）执行完整 `pretrain_spider` $\to$ 保存 `pretrain_tiny.pt` & `tokenizer.pt` $\to$ `weights_only=True` 重新加载 $\to$ `pretrain_common` kNN 评测 $\to$ `feat_inference` 全节点向量化，断言全流程 0 报错、所有 loss 为有限实数、`center_gnn_grad_norm > 0`、`center_gnn_eff_rank > 1.0`、特征维度与数量 100% 匹配。
   2. `test_compass_continue_pretrain_and_velox_downstream_smoke`：在 `tests/fixtures/clearscope_e3_sample` 上运行 `_continue_pretrain_spider`（1 epoch CPU） $\to$ `feat_inference`（含 `v1b_sys_lotl` 开关验证） $\to$ `VELOX` 下游检测器训练评估 $\to$ `citeprov_triage`（mock LLM 回调）全链路跑通。
-  3. `test_config_validation_all_new_yamls`：校验 `config/pretrained/compass.yml`、`config/pretrained/spider_clean.yml` 全部通过 `pidsmaker/config/config.py` 严格模式解析，零未注册键警告。
+  3. `test_config_validation_and_ablation_isolation`：校验 `config/pretrained/compass.yml`、`config/pretrained/spider_clean.yml`、`config/pretrained/spider_clean_flat128.yml` 以及 [`config/pretrained/pretrained_flash.yml`](../../config/pretrained/pretrained_flash.yml) 全部通过 `pidsmaker/config/config.py` 严格解析，并显式断言 **`spider_clean.yml` 的 `max_seq_len == 60`**、**`spider_clean_flat128.yml` 的 `max_seq_len == 128`**、**`compass.yml` 的 `max_seq_len == 128`**（彻底防消融 2 与消融 3 撞车）。
 - **全量回归门禁命令**：
   ```bash
   pytest -v -m no_database tests/test_spider_clean_parsing.py tests/test_prov_frame_grammar.py \
@@ -503,12 +515,12 @@
 
 | V4 论文实验 / 审稿红线 | 对应工程交付模块 | 强制量化验收门槛（进入 Phase 3 GPU 跑数前 100% 达标） |
 | :--- | :--- | :--- |
-| **RQ1 Table 1–3**（10 集全基线 + 跨架构 + 双向跨 OS 零样本） | M0 (`compass.yml`, `spider_clean.yml`), M1, M2, M3, M4 (`hf_pretrained.py`) | ① `SPIDER-Clean` 在 8,480 条真值上修复 100% `'None'` 与 `Temp/*.exe -> win_system` 误判；<br>② `CodeBERT`/`RoBERTa` 双向加载与零样本导出单测全绿；<br>③ 预训练池严格锁定 `PROVENANCE_BENIGN + TRACE_E3 + FIVEDIRECTIONS_E3`（<12 GB，与 10 评测集 0 重叠）。 |
+| **RQ1 Table 1–3**（10 集全基线 + 四大正交宿主 `VELOX/ORTHRUS/FLASH/MAGIC` + 双向跨 OS 零样本） | M0 (`compass.yml`, `spider_clean.yml`, 复用 `pretrained_flash.yml`), M1, M2, M3, M4 (`hf_pretrained.py`) | ① `SPIDER-Clean` 在 8,480 条真值上修复 100% `'None'` 与 `Temp/*.exe -> win_system` 误判且保持 `max_seq_len == 60`；<br>② `CodeBERT`/`RoBERTa` 双向加载与零样本导出单测全绿；<br>③ 预训练池严格锁定 `PROVENANCE_BENIGN + TRACE_E3 + FIVEDIRECTIONS_E3`（<12 GB，与 10 评测集 0 重叠）；Table 2 四大宿主 × 3 核特征总计 360 runs 零预算膨胀。 |
 | **RQ2 Table 4 & Fig 2–3**（外部探针去 Artifact、坍缩轨迹、门控归因） | M2 (`ProvFrame`), M3 (`RoleGatedSlotPooling.forward(return_weights=True)`, `compute_effective_rank`), M4 (`build_entity_intent_probe.py`) | ① `Dummy Artifact Classifier` 在对齐探针集上 `AUROC ∈ [0.45, 0.55]`；<br>② `Out-of-Rule` 变形样本 100% 满足 `ids(x) != ids(x_syn)` 且产生非零梯度；<br>③ 教师 `center_gnn` 梯度严格非零、对 `signature_vectors` 物理零依赖。 |
-| **RQ2 Table 5**（8 级决定性消融梯子，含 `Flat-BPE-128` 与 `ProvFrame-Symbolic`） | M2, M3 (`RoleGatedSlotPooling` 自动回退), M4 (`prov_frame_symbolic.py`) | ① 8 级消融全部可仅通过 YAML 配置切换复现，无需改代码；<br>② `Flat-BPE-128` 经自动均值回退测试差值 `< 1e-6`；<br>③ `ProvFrame-Symbolic` 输出稳定可接入 `VELOX / ORTHRUS / MAGIC`。 |
+| **RQ2 Table 5**（8 级决定性消融梯子，含 `max_len=60` 隔离、`Flat-BPE-128` 与 `ProvFrame-Symbolic`） | M0 (`spider_clean.yml` vs `spider_clean_flat128.yml`), M2, M3 (`RoleGatedSlotPooling` 瓶颈 `<100k` 参数 & 自动回退), M4 (`prov_frame_symbolic.py`) | ① 8 级消融全部可仅通过 YAML 配置切换复现，消融 2（`60`）与消融 3（`128`）严格隔离；<br>② `Flat-BPE-128` 经自动均值回退测试差值 `< 1e-6`；<br>③ `ProvFrame-Symbolic` 输出稳定可接入 `VELOX / ORTHRUS / FLASH / MAGIC`。 |
 | **RQ3 Table 6–8**（四维对抗、`Benign-Admin` 压测、唯一标签膨胀） | M2 (`R5` 先算后替换), M4 (`_apply_rename_attack` V1-a/V1-b/V2/V3) | ① `v1b_sys_lotl` 100% 强制 `R2 == OS_IMMUTABLE_SYS`；<br>② 含动态 PID/GUID 命令经 `ProvFrame` 序列化后 100% 折叠为同一唯一键；<br>③ `Benign-Admin` 切片抽取脚本强制校验纯良性时间窗且样本量 $N \ge 100$。 |
 | **RQ4 Section 6**（`Tiered De-lex CiteProv` 零越狱 + 取证实用性） | M5 (`ocrapt_subgraph.py`, `citeprov_triage.py`, `tasks/triage.py`) | ① `ocrapt_subgraph` 边 `"time"` 字段非空保留率 100%；<br>② 50 条白盒闭合标签越狱测试 `Prompt` 物理泄露率 `0/50 (0.0%)`；<br>③ 校验器精确剔除不存在边与逆时间序幻觉声明并完整回填原文。 |
-| **Phase 3 GPU 调度就绪度** | `scripts/experiments/run_compass_v4_step0_pilot.sh` & `run_compass_v4_suite.sh` | 生成带 `--dry-run` 校验与断点续跑锁文件的 `Step 0`（1-seed 计时摸底）与 `Step 1` 全量批跑脚本，本地 `--dry-run` 通过。 |
+| **Phase 3 GPU 调度就绪度** | `scripts/experiments/run_compass_v4_step0_pilot.sh` & `run_compass_v4_suite.sh` | 生成带 `--dry-run` 校验与断点续跑锁文件的 `Step 0`（1-seed 计时摸底，含 `VELOX/ORTHRUS/FLASH/MAGIC`）与 `Step 1` 全量批跑脚本，本地 `--dry-run` 通过。 |
 
 ---
 

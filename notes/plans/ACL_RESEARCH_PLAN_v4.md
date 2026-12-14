@@ -113,7 +113,7 @@ flowchart LR
     end
 
     subgraph StageC["Section 6 下游应用: Tiered De-lex CiteProv 研判"]
-        T5 -->|"四路统一 pool_embeddings()"| PIDS["下游检测器<br/>(VELOX / ORTHRUS / MAGIC)"]
+        T5 -->|"五路统一 pool_embeddings()"| PIDS["下游检测器<br/>(VELOX / ORTHRUS / FLASH / MAGIC)"]
         PIDS -->|"带时间戳异常子图 E#1..E#m"| Delex["分级脱敏序列化<br/>(保留受控客体枚举 + 自由文本句柄 [ARG_HANDLE_#k])"]
         Delex --> LLM["引用约束攻击故事生成<br/>(强制输出 evidence_edges)"]
         LLM --> Ver["确定性因果校验 + 原文回填<br/>(Grounded P/R/F1 + Retention + NLI + Top-1/TTP)"]
@@ -180,18 +180,18 @@ $$S(x) = \texttt{[SLOT\_1]}\, R_1(x) \;\oplus\; \texttt{[SLOT\_2]}\, R_2(x) \;\o
 - **显式定界符匹配 + 向量化前向填充（Forward-Fill，替代不安全的 `cumsum`）**：
   - 检测 `input_ids` 中每个位置是否命中精确槽位定界符 ID $\{\text{id}_1, \dots, \text{id}_5\}$，通过向量化 `cummax` 索引将最近出现的定界符编号 $k \in \{1..5\}$ 向前填充至后续内容 token（定界符自身不计入池化掩码）；
   - **自动无缝回退（Zero-Breakage Fallback）**：若某输入样本完全不含任何 `[SLOT_*]` 定界符（如 Table 5 消融 `Flat-BPE-128` 或任何旧配置），自动回退至标准掩码平均池化，彻底消除槽位错位或全零向量风险。
-- **意图门控池化（`<0.05M` 新增参数）**：
-  $$\mathbf{s}_{b,k} = \frac{\sum_{t=1}^L M_{b,k,t}\,\mathbf{h}_{b,t}}{\max\!\big(1, \sum_{t=1}^L M_{b,k,t}\big)}, \qquad \mathbf{u}_b = \tanh\!\Big(\mathbf{W}_1 \big[\mathbf{s}_{b,1} \| \dots \| \mathbf{s}_{b,5} \| \mathbf{e}_b\big] + \mathbf{b}_1\Big)$$
+- **意图门控池化（瓶颈维度 `H//4`，`H=256` 时仅新增 `~0.08M` 参数，整网 `<6M`）**：
+  $$\mathbf{s}_{b,k} = \frac{\sum_{t=1}^L M_{b,k,t}\,\mathbf{h}_{b,t}}{\max\!\big(1, \sum_{t=1}^L M_{b,k,t}\big)}, \qquad \mathbf{u}_b = \tanh\!\Big(\mathbf{W}_1 \big[\mathbf{s}_{b,1} \| \dots \| \mathbf{s}_{b,5} \| \mathbf{e}_b\big] + \mathbf{b}_1\Big) \in \mathbb{R}^{H/4}$$
   $$\alpha_{b,k} = \frac{e_{b,k}\exp(\mathbf{w}_{2,k}^\top \mathbf{u}_b)}{\sum_{j=1}^5 e_{b,j}\exp(\mathbf{w}_{2,j}^\top \mathbf{u}_b) + \epsilon}, \qquad \mathbf{z}_b = \text{LayerNorm}\!\left(\sum_{k=1}^5 \alpha_{b,k}\,\mathbf{s}_{b,k}\right)$$
-- **四路强制统一**：学生前向训练（[`gnn_distill.py:79-118`](../../pidsmaker/pretrained/models/gnn_distill.py#L79-L118)）、EMA 教师编码（[`pretrain_spider.py:346`](../../pidsmaker/pretrained/pretrain/pretrain_spider.py#L346)）、预训练期 kNN 验证（[`pretrain_common.py:493-497`](../../pidsmaker/pretrained/pretrain/pretrain_common.py#L493-L497)）与下游特征提取（[`feat_inference_pretrained.py:152,1698`](../../pidsmaker/featurization/feat_inference_methods/feat_inference_pretrained.py#L1698)）**100% 调用 `pool_embeddings()`**。
+- **五路强制统一**：学生前向训练（[`gnn_distill.py:79-118`](../../pidsmaker/pretrained/models/gnn_distill.py#L79-L118)）、预训练 EMA 教师（[`pretrain_spider.py:346`](../../pidsmaker/pretrained/pretrain/pretrain_spider.py#L346)）、目标主机持续预训练 EMA 教师（[`feat_inference_pretrained.py:591,1004`](../../pidsmaker/featurization/feat_inference_methods/feat_inference_pretrained.py#L1004)）、预训练期 kNN 验证（[`pretrain_common.py:493-497`](../../pidsmaker/pretrained/pretrain/pretrain_common.py#L493-L497)）与下游特征提取（[`feat_inference_pretrained.py:152,1698`](../../pidsmaker/featurization/feat_inference_methods/feat_inference_pretrained.py#L1698)）**100% 调用 `pool_embeddings()`**。
 
 #### 2. 无捷径图行为软对比（Input-Target Decoupled `Beh-SoftSupCon`）与实例级签名保留
 - **彻底阻断教师 Input-Target 捷径（修复二轮致命 1）**：
   - `GNNClusterTeacher` 前向强制设定 `teacher_data = "gnn_emb"`——教师 `proj_head` **只接收 1-hop 边条件 GNN 编码 `center_gnn`**，绝不将对数频次行为签名 `log_sig` 拼接进输入！
   - `log_sig` 专门作为**外部行为亲和监督目标**来计算批内连续软正样本矩阵 $W_{ij}^+$，迫使 GNN 必须从真实的 1-hop 异构邻域图结构中学习对齐实体行为，从数学上杜绝 `proj_head` 压零 GNN 权重走捷径。训练日志同步追踪 `center_gnn` 梯度范数与表示有效秩（Effective Rank）。
-- **实例级对数频次行为签名（修复二轮重要 3）**：
-  - 在 [`behavior_signatures.py`](../../pidsmaker/pretrained/data/behavior_signatures.py) 中，先对每个实体**实例**计算 L2 归一化的对数计数向量 $\tilde{\mathbf{v}}_i = \text{Norm}(\log(1 + \mathbf{c}_i))$；
-  - 废除 [`pretrain_spider.py:113-126`](../../pidsmaker/pretrained/pretrain/pretrain_spider.py#L113-L126) 粗暴按 `token_sig` 合并全部实例的做法，改为**按实例参与 `Beh-SoftSupCon`**（仅合并同 `token_sig` 且行为向量余弦相似度 $> 0.95$ 的近重复实例），完整保留同文本不同运行实例的真实图行为差异！
+- **实例级对数频次行为签名（修复二轮重要 3 + $O(N \cdot K)$ 质心护栏）**：
+  - 在 [`behavior_signatures.py`](../../pidsmaker/pretrained/data/behavior_signatures.py) 中，保持与现网一致的 4 元行为键 `(direction, event_type, neighbor_node_type, neighbor_class)`，先对每个实体**实例**计算 L2 归一化的对数计数向量 $\tilde{\mathbf{v}}_i = \text{Norm}(\log(1 + \mathbf{c}_i))$；
+  - 废除 [`pretrain_spider.py:113-126`](../../pidsmaker/pretrained/pretrain/pretrain_spider.py#L113-L126) 粗暴按 `token_sig` 合并全部实例的做法，改为**在线贪心质心法（每 `token_sig` 至多 $K=8$ 个行为质心，复杂度严格 $O(N \cdot K)$）**：仅合并同 `token_sig` 且与既有质心余弦相似度 $> 0.95$ 的近重复实例，完整保留同文本不同运行实例的真实图行为差异并杜绝高频节点 $O(N^2)$ 退化！
 - **粗类 `P×K` 采样 + 批内连续软对比损失**：
   仍按 ~50 个粗类 `R1 (CORE_ROLE)` 构建均衡 `P×K` 批次，在批内计算软正样本权重 $W_{ij}^+ = \mathbb{I}[c_i = c_j] \cdot \max(0, \tilde{\mathbf{v}}_i^\top \tilde{\mathbf{v}}_j - \tau_{\text{beh}})$：
   $$\mathcal{L}_{\text{Beh-SoftSupCon}} = -\frac{1}{|\mathcal{V}_+|}\sum_{i \in \mathcal{V}_+} \frac{1}{\sum_{j \neq i} W_{ij}^+} \sum_{j \neq i} W_{ij}^+ \log \frac{\exp(\mathbf{p}_i^\top \mathbf{p}_j / \tau)}{\sum_{k \neq i} \exp(\mathbf{p}_i^\top \mathbf{p}_k / \tau)}$$
@@ -285,8 +285,8 @@ $$S(x) = \texttt{[SLOT\_1]}\, R_1(x) \;\oplus\; \texttt{[SLOT\_2]}\, R_2(x) \;\o
 ### 5.2 四大核心实验矩阵（RQ1 – RQ4）
 
 #### RQ1：端到端跨平台检测增益、跨宿主普适性与双向跨 OS 零样本迁移
-- **Table 1（全基线主表 —— `VELOX` × 10 数据集 × 8 特征 × 5 种子）**：对比 `Only-Type`、`Word2Vec`、`FastText`、`CodeBERT-base (125M)`、`GPT-2-small (124M)`、`SPIDER-Orig`、**`SPIDER-Clean`**、**`COMPASS (<8M, Frozen & Fine-tuned)`**；按 Group I / Group II 汇总，并在 `carbanakv2_edr` 与 `optc_h501/h201` 单列**“有参/路径异常实体 vs. 无参数裸实体”分层切片**。
-- **Table 2（跨宿主架构普适性 —— `VELOX / ORTHRUS / MAGIC` × 6 代表集 [3 Group I + 3 Group II] × 4 核心特征 × 5 种子）**。
+- **Table 1（全基线主表 —— `VELOX` × 10 数据集 × 8 特征 × 5 种子）**：对比 `Only-Type`、`Word2Vec`、`FastText`、`CodeBERT-base (125M)`、`GPT-2-small (124M)`、`SPIDER-Orig`、**`SPIDER-Clean (max_len=60)`**、**`COMPASS (<6M, Frozen & Fine-tuned)`**；按 Group I / Group II 汇总，并在 `carbanakv2_edr` 与 `optc_h501/h201` 单列**“有参/路径异常实体 vs. 无参数裸实体”分层切片**。
+- **Table 2（跨宿主四大正交 PIDS 范式普适性 —— `VELOX [无图边线性] / ORTHRUS [时序图注意力 TGN] / FLASH [节点级 GraphSAGE] / MAGIC [掩码图自编码器]` × 6 代表集 [3 Group I + 3 Group II] × 3 核心特征 [`Word2Vec`, `SPIDER-Clean`, `COMPASS`] × 5 种子 = 360 runs）**：复现仓库现成 [`pretrained_flash.yml`](../../config/pretrained/pretrained_flash.yml)（直接对齐 SPIDER NeurIPS'26 Table 2 关键亮点 `FLASH` 在 Windows OpTC 的表现），同时通过精简至 3 组核心特征实现**零算力膨胀**（与原 `3×6×4×5 = 360 runs` 严格等量）。
 - **Table 3（Strict Bidirectional Cross-OS Zero-Shot 迁移）**：严格采用独立 `Unix-only` 与 `Windows-only` 预训练模型，与 Table 1 彻底区分。
 
 #### RQ2：格式对齐外部独立探针 `EntityIntent-Probe`、规则外等价泛化与 8 级决定性消融
@@ -296,13 +296,13 @@ $$S(x) = \texttt{[SLOT\_1]}\, R_1(x) \;\oplus\; \texttt{[SLOT\_2]}\, R_2(x) \;\o
   - 两档划分：*Seen-Modifier* 与 **30% Hold-Out Unseen-Tool & Unseen-Modifier**（重点检验神经蒸馏超越纯符号规则的泛化力！）；
   - 指标：同 `CORE_ROLE` **FDR**、**5-Fold Linear Probe AUROC**、**Out-of-Rule Paraphrase Invariance**（仅测规则未覆盖的等价变形）、预训练期坍缩轨迹图（Figure 2，附教师 `center_gnn` 梯度范数/有效秩监控确认无捷径）与 5 槽位门控权重热力图（Figure 3）。
 - **Table 5（8 级决定性消融梯子 —— 4 代表集 [`carbanakv2_edr`, `THEIA_E3`, `CADETS_E3`, `optc_h501`] × 5 种子）**：
-  1. `SPIDER-Orig`
-  2. `SPIDER-Clean`
-  3. **`SPIDER-Clean + Full-Label (Flat BPE, max_len=128)`**（证伪“仅靠喂入参数”）
-  4. **`ProvFrame-Symbolic (Multi-Hot + TF-IDF, No T5 Distill)`**（实证检验纯标准符号槽位 vs. 神经蒸馏在 Hold-Out / 跨 OS / `ORTHRUS` & `MAGIC` 连续图重构上的真实分水岭）
+  1. `SPIDER-Orig`（`max_len=60`）
+  2. `SPIDER-Clean`（**保持 `max_len=60`**，纯词法 Bug 修复隔离）
+  3. **`SPIDER-Clean + Full-Label (Flat BPE, max_len=128)`**（独立配置 `spider_clean_flat128.yml`，干净剥离 `60→128` 长度扩容收益）
+  4. **`ProvFrame-Symbolic (Multi-Hot + TF-IDF, No T5 Distill)`**（实证检验纯标准符号槽位 vs. 神经蒸馏在 Hold-Out / 跨 OS / `ORTHRUS` & `FLASH` & `MAGIC` 连续图重构上的真实分水岭）
   5. `+ ProvFrame (Uniform Mean Pool)`
-  6. `+ RoleGatedSlotPooling`（显式前向填充四路统一门控）
-  7. `+ Beh-SoftSupCon (Decoupled Pure-GNN Teacher + Instance LogFreq-Sig)`
+  6. `+ RoleGatedSlotPooling`（显式前向填充五路统一门控，瓶颈维度 `H//4` 仅 ~0.08M 参数）
+  7. `+ Beh-SoftSupCon (Decoupled Pure-GNN Teacher + Instance LogFreq-Sig, K=8 Centroid Cap)`
   8. **`COMPASS (Full: + Directed L_Sens + Out-of-Rule L_Equiv)`**
 
 #### RQ3：高强度自适应规避、纯良性日运维误报压测与全图效率剖析
@@ -312,7 +312,7 @@ $$S(x) = \texttt{[SLOT\_1]}\, R_1(x) \;\oplus\; \texttt{[SLOT\_2]}\, R_2(x) \;\o
 - **Table 7（纯良性日 `Benign-Admin` 误报压力测试）**：
   - 严格限定在**无攻击发生的验证日 + 测试集 `attack_to_time_window` 之外的纯良性时间段**抽取合法 `Temp\*.exe` 与隐藏运维脚本（显式标注精确样本量 $N$，确保 $N \ge 100$），对比黑名单反事实变体与 V4 图行为软对比模型在该切片上的 FPR。
 - **Table 8（端到端系统开销与唯一标签膨胀审计）**：
-  - 汇报参数量（`<8M`）、单节点 CPU/GPU 延迟、**全图唯一文本键膨胀比**（`Unique(Raw)` vs. `Unique(ProvFrame-Normalized)`），以及 `THEIA_E5` / `optc_h201` 全图特征化总耗时与峰值内存。
+  - 汇报参数量（`<6M`）、单节点 CPU/GPU 延迟、**全图唯一文本键膨胀比**（`Unique(Raw)` vs. `Unique(ProvFrame-Normalized)`），以及 `THEIA_E5` / `optc_h201` 全图特征化总耗时与峰值内存。
 
 #### RQ4（Section 6 下游应用研究）：`Tiered De-lex CiteProv` 安全–实用性权衡与白盒越狱评测
 - 在 `CADETS_E3`、`THEIA_E3`、`optc_h501`、`carbanakv2_edr` 4 个战役异常子图上，用本地开源 `Qwen2.5/Qwen3-7B-Instruct`（外加 `32B` 或 API 模型对照）对比 `OCR-APT Bare`、`XML-Tag Isolation`、`Full De-lex` 与 **`Tiered De-lex CiteProv`**；
@@ -322,12 +322,12 @@ $$S(x) = \texttt{[SLOT\_1]}\, R_1(x) \;\oplus\; \texttt{[SLOT\_2]}\, R_2(x) \;\o
 
 ### 5.3 两步摸底校准的 GPU 算力预算方案（单张 RTX 4090）
 
-为避免纸面低估重型图检测器（`ORTHRUS`/`MAGIC`）与 125M PLM 特征化开销，执行两步调度：
-1. **Step 0（1-Seed 计时摸底，~2 小时）**：先在 GPU 服务器跑通 1 个 Linux 集（`THEIA_E3`）+ 1 个 Windows 集（`optc_h501`）的 1-seed 全链路计时（`COMPASS` 预训练、特征提取、`CodeBERT` 特征提取、`VELOX / ORTHRUS / MAGIC` 单轮训练），用实测速度自动生成最终分片批处理队列。
+为避免纸面低估重型图检测器（`ORTHRUS`/`FLASH`/`MAGIC`）与 125M PLM 特征化开销，执行两步调度：
+1. **Step 0（1-Seed 计时摸底，~2 小时）**：先在 GPU 服务器跑通 1 个 Linux 集（`THEIA_E3`）+ 1 个 Windows 集（`optc_h501`）的 1-seed 全链路计时（`COMPASS` 预训练、特征提取、`CodeBERT` 特征提取、`VELOX / ORTHRUS / FLASH / MAGIC` 单轮训练），用实测速度自动生成最终分片批处理队列。
 2. **Step 1（全量断点续跑矩阵，预估 ~50–75 GPU 小时，单卡 4090 约 2–3 天）**：
    - 预训练模型（全部基于 <12 GB 轻量 Disjoint 池）：主模型 4 个 + 跨 OS 2 个 + 消融 3 个 $\approx$ 9 个轻量模型（~12–16 h）；
    - `VELOX` 10 数据集 × 8 特征 × 5 种子（含 `CodeBERT`/`GPT-2` 一次性特征缓存复用）（~8–12 h）；
-   - `ORTHRUS` & `MAGIC` 6 代表集 × 4 特征 × 5 种子 + 跨 OS 零样本 + 消融 + 对抗（~28–42 h）；
+   - `ORTHRUS / FLASH / MAGIC` 6 代表集 × 3 核心特征 × 5 种子（与原方案总 run 数持平，零预算膨胀）+ 跨 OS 零样本 + 消融 + 对抗（~28–42 h）；
    - RQ4 `vLLM` 批量研判 + NLI 校验（~2–3 h）。
 
 ---
