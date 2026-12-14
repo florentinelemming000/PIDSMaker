@@ -1239,10 +1239,10 @@ def check_triage(cfg):
                 f"or `node_tw_evaluation`, found `{evaluation}`."
             )
         method_cfg, required = cfg.triage.depimpact, ["used_method", "score_method", "workers"]
-    elif method == "ocrapt_subgraph":
+    elif method in ("ocrapt_subgraph", "citeprov"):
         if cfg.evaluation.used_method.strip() != "node_evaluation":
             raise ValueError(
-                "Triage `ocrapt_subgraph` requires `evaluation.used_method=node_evaluation`."
+                f"Triage `{method}` requires `evaluation.used_method=node_evaluation`."
             )
         method_cfg = cfg.triage.ocrapt
         required = ["num_hops", "top_k", "min_nodes", "max_edges", "abnormality_level"]

@@ -24,6 +24,7 @@ featurization:
       # IP categories like [PRIVATE_IP], port categories like [PORT_HTTPS]), or `none`
       substitutions: hash, guid, random, version, timestamp, env_var, number, ip, port
       canonicalize_neighbors: False
+      clean_parsing: False
     whole_label:
       substitutions: none
     huggingface:
@@ -76,6 +77,19 @@ featurization:
       teacher_loss: contrastive  # contrastive / bce
       teacher_data: signature,gnn_emb  # subset of: signature, gnn_emb
       student_only_mode: none  # none / student_signature / student_class (no teacher)
+      # COMPASS extensions (default to legacy SPIDER-Orig behavior)
+      pooling_mode: mean  # mean / role_gated
+      gate_hidden_dim: 0  # 0 -> max(32, H//4)
+      behavior_sig_mode: merged_binary  # merged_binary / instance_log_freq
+      instance_merge_cos_thresh: 0.95
+      max_clusters_per_token_sig: 8
+      soft_supcon_tau_beh: 0.25
+      sens_weight: 0.0
+      equiv_weight: 0.0
+      sens_margin_edit: 0.35
+      sens_margin_proto: 0.50
+      sens_proto_gamma: 0.5
+      enforce_pure_gnn_teacher: False
 
     gnn_distill:
       emb_dim: 256
@@ -185,6 +199,9 @@ feat_inference:
     top_k: 0  # >0: pick benign labels among the top-k of the training set
     target_label: ""  # benign label used when top_k is 0
     seed: 0
+    attack_mode: v1a_rename  # v1a_rename / v1b_sys_lotl / v2_padding / v3_alias_obfusc
+    padding_flags_count: 0
+    sys_lotl_host_binary: powershell.exe
 
 training:
   stable_optim: True

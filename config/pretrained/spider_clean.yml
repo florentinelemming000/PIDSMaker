@@ -1,0 +1,23 @@
+# SPIDER-Clean (Table 1 & Table 5 Ablation 2):
+# Fixes DARPA 'None' prefix, Win32 quoted splitting, duplicate PROC_CATEGORIES keys,
+# and removes .exe -> win_system catch-all, while strictly preserving max_seq_len=60
+# and legacy domain_bpe + mean pooling to isolate lexical-clean gains from length/ProvFrame.
+_include_yml: [pretrained_velox]
+
+featurization:
+  tokenization:
+    bpe:
+      max_seq_len: 60
+      mode: domain_bpe
+      clean_parsing: True
+  pretrained:
+    model_type: spider
+    model_size: mini
+    pretrain_datasets: PROVENANCE_BENIGN,TRACE_E3,FIVEDIRECTIONS_E3
+    spider:
+      pooling_mode: mean
+      behavior_sig_mode: merged_binary
+      teacher_data: signature,gnn_emb
+      enforce_pure_gnn_teacher: False
+      sens_weight: 0.0
+      equiv_weight: 0.0

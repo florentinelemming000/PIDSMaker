@@ -747,6 +747,7 @@ FEATURIZATIONS_CFG = {
                 "gnn_distill", "behavior_cluster", "spider",
                 # HF pretrained
                 "gpt2_pretrained", "llama3_pretrained", "opt_pretrained",
+                "codebert_pretrained", "roberta_pretrained",
             ]),
             desc=(
                 "SPIDER pretraining objective + architecture. See "
@@ -755,7 +756,7 @@ FEATURIZATIONS_CFG = {
                 "  Walk embedding     : deepwalk, node2vec\n"
                 "  GNN self-supervised: graphmae, gae, dgi\n"
                 "  GNN token-budget   : gnn_distill, behavior_cluster, spider\n"
-                "  HF pretrained      : gpt2_pretrained, llama3_pretrained, opt_pretrained"
+                "  HF pretrained      : gpt2_pretrained, llama3_pretrained, opt_pretrained, codebert_pretrained, roberta_pretrained"
             ),
         ),
         # DeepWalk / Node2Vec shared parameters
@@ -829,6 +830,18 @@ FEATURIZATIONS_CFG = {
             "teacher_loss": Arg(str, desc="Teacher loss: contrastive (SupCon) or bce (cross-entropy). Default: contrastive.", vals=OR(["contrastive", "bce"])),
             "teacher_data": Arg(str, desc="Teacher data modalities (comma-separated): signature, gnn_emb, or both. Default: signature,gnn_emb."),
             "student_only_mode": Arg(str, desc="Student-only ablation: none, student_signature, or student_class. Default: none.", vals=OR(["none", "student_signature", "student_class"])),
+            "pooling_mode": Arg(str, vals=OR(["mean", "role_gated"]), desc="Student/EMA pooling mode: 'mean' (legacy SPIDER) or 'role_gated' (COMPASS)."),
+            "gate_hidden_dim": Arg(int, desc="Bottleneck hidden dim for RoleGatedSlotPooling MLP (0 -> max(32, H//4))."),
+            "behavior_sig_mode": Arg(str, vals=OR(["merged_binary", "instance_log_freq"]), desc="Behavior signature extraction mode: 'merged_binary' (legacy) or 'instance_log_freq' (COMPASS)."),
+            "instance_merge_cos_thresh": Arg(float, desc="Online greedy centroid cosine merge threshold for instance_log_freq mode. Default: 0.95."),
+            "max_clusters_per_token_sig": Arg(int, desc="Max centroids per token_sig in O(N*K) online instance clustering. Default: 8."),
+            "soft_supcon_tau_beh": Arg(float, desc="Behavior cosine similarity threshold tau_beh for Beh-SoftSupCon. Default: 0.25."),
+            "sens_weight": Arg(float, desc="Weight for Directed Slot-Sensitivity Margin loss (0.0 disables)."),
+            "equiv_weight": Arg(float, desc="Weight for strict Out-of-Rule Paraphrase Equivalence loss (0.0 disables)."),
+            "sens_margin_edit": Arg(float, desc="Angular displacement margin m_edit for directed_slot_sensitivity_loss. Default: 0.35."),
+            "sens_margin_proto": Arg(float, desc="Cross-class prototype repulsion threshold m_proto. Default: 0.50."),
+            "sens_proto_gamma": Arg(float, desc="Weight gamma for cross-class prototype repulsion term. Default: 0.5."),
+            "enforce_pure_gnn_teacher": Arg(bool, desc="Guard that raises ValueError if teacher_data includes 'signature' under Beh-SoftSupCon."),
         },
 
         # GraphMAE-specific parameters
@@ -978,12 +991,17 @@ TOKENIZATIONS_CFG = {
     "bpe": {
         "vocab_size": Arg(int, desc="Target BPE vocabulary size."),
         "max_seq_len": Arg(int, desc="Maximum number of tokens per label (and per walk for the pretrained MLM models). Longer sequences are truncated."),
-        "mode": Arg(str, vals=OR(["domain_bpe", "bpe_only"]), desc="'domain_bpe' splits labels with domain-specific rules before BPE; 'bpe_only' applies BPE directly on whitespace-separated words."),
+        "mode": Arg(
+            str,
+            vals=OR(["domain_bpe", "bpe_only", "prov_frame", "prov_frame_symbolic"]),
+            desc="'domain_bpe' splits labels with domain-specific rules before BPE; 'bpe_only' applies BPE directly on whitespace-separated words; 'prov_frame' uses the 5-slot standard-grounded ProvFrame grammar; 'prov_frame_symbolic' computes deterministic TF-IDF/SVD symbolic slot embeddings.",
+        ),
         "substitutions": _substitutions_arg(),
         "canonicalize_neighbors": Arg(bool, desc="Enable multi-level neighbor canonicalization. When True, decoder targets keep only structural/categorical tokens ([] special tokens + OS-agnostic category tokens like [CAT_WEBSERVER], [FCAT_LOG_WEB]) while encoder input gets full detail + category tokens prepended. During continue_pretrain, neighbors keep all tokens with category tokens prepended."),
+        "clean_parsing": Arg(bool, desc="Enable SPIDER-Clean lexical fixes (strip DARPA None prefix, Win32 quoted split, remove .exe->win_system catch-all). Default: False for SPIDER-Orig backward compatibility."),
     },
     "huggingface": {
-        "model_name": Arg(str, desc="HuggingFace id of the tokenizer (e.g. openai-community/gpt2). 'auto' uses the tokenizer of the HuggingFace pretrained model set in `featurization.pretrained` (gpt2_pretrained, llama3_pretrained, opt_pretrained)."),
+        "model_name": Arg(str, desc="HuggingFace id of the tokenizer (e.g. openai-community/gpt2). 'auto' uses the tokenizer of the HuggingFace pretrained model set in `featurization.pretrained` (gpt2_pretrained, llama3_pretrained, opt_pretrained, codebert_pretrained, roberta_pretrained)."),
         "max_seq_len": Arg(int, desc="Maximum number of tokens per label. Longer labels are truncated."),
         "substitutions": _substitutions_arg(),
     },
@@ -1017,6 +1035,8 @@ PRETRAINED_TOKENIZATIONS = {
     "gpt2_pretrained": "huggingface",
     "llama3_pretrained": "huggingface",
     "opt_pretrained": "huggingface",
+    "codebert_pretrained": "huggingface",
+    "roberta_pretrained": "huggingface",
 }
 PRETRAINED_DEFAULT_TOKENIZATION = "bpe"  # all other model types
 
@@ -1665,6 +1685,9 @@ TASK_ARGS = {
             "top_k": Arg(int, desc="If >0, automatically build a benign-target pool from the top-K most frequent BARE labels (no '/') of `target_node_type` seen in the training split, and assign one target per attack entity. Path-suffix matches preserve the original prefix (e.g. '/tmp/main' -> '/tmp/<assigned-target>'). If 0, use the manual `target_label` for every entity (e.g. for an 'unseen-by-pretraining' target)."),
             "target_label": Arg(str, desc="(Manual mode only, used when top_k=0) Bare base name to replace every attack entity. Path-suffix matches still preserve the prefix (e.g. '/tmp/main' -> '/tmp/<target_label>')."),
             "seed": Arg(int, desc="Seed used to shuffle the auto-picked benign pool before assigning one target per entity. Vary it for sensitivity analysis over which benign label each malicious entity is mimicking."),
+            "attack_mode": Arg(str, vals=OR(["v1a_rename", "v1b_sys_lotl", "v2_padding", "v3_alias_obfusc"]), desc="Adversarial evasion mode: v1a_rename (default legacy), v1b_sys_lotl, v2_padding, or v3_alias_obfusc."),
+            "padding_flags_count": Arg(int, desc="Number of benign padding flags appended in v2_padding mode (e.g. 5, 10, 20)."),
+            "sys_lotl_host_binary": Arg(str, desc="System-directory host binary used in v1b_sys_lotl mode (default: powershell.exe)."),
         },
     },
     "batching": {
@@ -2043,8 +2066,8 @@ TASK_ARGS = {
     "triage": {
         "used_method": Arg(
             str,
-            vals=OR(["depimpact", "ocrapt_subgraph"]),
-            desc="Post-processing step to reconstruct attack paths or reduce false positives. `depimpact` is used in Orthrus; `ocrapt_subgraph` is OCR-APT's anomalous-subgraph stage.",
+            vals=OR(["depimpact", "ocrapt_subgraph", "citeprov"]),
+            desc="Post-processing step to reconstruct attack paths or reduce false positives. `depimpact` is used in Orthrus; `ocrapt_subgraph` is OCR-APT's anomalous-subgraph stage; `citeprov` runs Tiered De-lex CiteProv causal triage.",
         ),
         "depimpact": {
             "used_method": Arg(
@@ -2065,6 +2088,18 @@ TASK_ARGS = {
             ),
             "correlate_anomalous_once": Arg(bool),
             "remove_duplicated_subgraph": Arg(bool),
+        },
+        "citeprov": {
+            "delex_mode": Arg(
+                str,
+                vals=OR(["bare", "xml_tag", "full_delex", "tiered_delex"]),
+                desc="De-lexicalization isolation mode for CiteProv LLM triage. Default: tiered_delex.",
+            ),
+            "llm_endpoint": Arg(str, desc="Optional OpenAI-compatible HTTP endpoint URL (empty for offline deterministic triage)."),
+            "llm_model": Arg(str, desc="LLM model name for CiteProv triage."),
+            "idf_prune_percentile": Arg(float, desc="Percentile threshold for cross-subgraph IDF hub pruning. Default: 95.0."),
+            "enforce_time_monotonic": Arg(bool, desc="Enforce non-decreasing timestamps along cited causal edges. Default: True."),
+            "max_subgraph_edges": Arg(int, desc="Max chronological edges included per subgraph triage prompt. Default: 80."),
         },
     },
     "postprocessing": {},

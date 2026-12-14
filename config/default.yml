@@ -109,6 +109,7 @@ featurization:
       mode: domain_bpe
       substitutions: hash, guid, random, version, timestamp, env_var, number, ip, port
       canonicalize_neighbors: False
+      clean_parsing: False
     huggingface:
       model_name: openai-community/gpt2
       max_seq_len: 64
