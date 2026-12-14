@@ -989,7 +989,7 @@ def sanitize_raw_label(label_str: str) -> Tuple[str, bool]:
     """
     if not isinstance(label_str, str):
         label_str = "" if label_str is None else str(label_str)
-    s = _CONTROL_CHARS_RE.sub(" ", label_str).strip()
+    s = _CONTROL_CHARS_RE.sub(" ", label_str).replace('\\"', '"').strip()
     if not s:
         return "", False
 

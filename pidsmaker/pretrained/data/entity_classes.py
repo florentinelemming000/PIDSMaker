@@ -177,9 +177,10 @@ _CLEAN_UNTRUSTED_PROC_PREFIXES = (
 
 
 def _norm_path_for_clean(raw: str) -> str:
-    p = raw.strip().strip('"').strip("'").replace("\\", "/")
+    p = raw.strip().replace('\\"', '"').strip('"').strip("'").replace("\\", "/")
     if p.startswith("//?/"):
         p = p[4:]
+    p = re.sub(r"/+", "/", p)
     p = re.sub(r"^/device/harddiskvolume\d+", "", p, flags=re.IGNORECASE)
     if len(p) >= 2 and p[1] == ":" and p[0].isalpha():
         p = p[2:]
